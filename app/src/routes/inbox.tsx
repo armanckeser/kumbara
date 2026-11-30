@@ -293,8 +293,8 @@ function InboxPage() {
   const guesses = timelineQuestions.flatMap((question): Array<readonly [InboxQuestion, TriageChip]> => {
     const item = question.representative;
     if (item.suggestion !== null || item.paycheckStatus === "diverged") return [];
-    const top = candidatesByRowId.get(item.id)?.[0];
-    return top === undefined ? [] : [[question, top] as const];
+    const guess = candidatesByRowId.get(item.id)?.guess;
+    return guess?.kind === "category" ? [[question, guess.chip] as const] : [];
   });
   const acceptAll = () => {
     for (const [question, chip] of guesses) commit(question, writeCategory(question, chip.category_id));

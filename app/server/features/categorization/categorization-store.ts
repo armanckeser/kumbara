@@ -27,6 +27,9 @@ import {
   decideCategorization,
   memoryKey,
   rankCandidates,
+  categoryByKindOf,
+  inboxGuessOf,
+  type InboxGuessOf,
   type CandidateCategory,
   type CategorizationContext,
   type CategorizationFacts,
@@ -202,8 +205,11 @@ export class TriageCandidatesBatch extends Schema.Class<TriageCandidatesBatch>(
   person_id: Schema.NullOr(PersonId),
 }) {}
 
+export type InboxGuess = InboxGuessOf<TriageChip>;
+
 export interface TriageCandidatesBatchResult {
   readonly chips_by_key: Record<string, ReadonlyArray<TriageChip>>;
+  readonly guess_by_key: Record<string, InboxGuess | null>;
 }
 
 const decodeSetCategory = Schema.decodeUnknownEffect(SetCategory);
@@ -546,8 +552,9 @@ export class CategorizationStore extends Context.Service<CategorizationStore>()(
         }
 
         // Most-frequent past category per merchant among household-decided rows (user/agent). argmax in JS.
-        const historyRows = yield* sql<{ merchant_key: string; category_id: string; n: string }>`
-          SELECT merchant_key, category_id, COUNT(*)::text AS n
+        const historyRows = yield* sql<{ merchant_key: string; category_id: string; n: string; payee: string; description_raw: string }>`
+          SELECT merchant_key, category_id, COUNT(*)::text AS n,
+            MAX(COALESCE(imported_payee, payee, '')) AS payee, MAX(description_raw) AS description_raw
           FROM transaction
           WHERE merchant_key IS NOT NULL
             AND category_id IS NOT NULL
@@ -555,17 +562,26 @@ export class CategorizationStore extends Context.Service<CategorizationStore>()(
             AND status <> 'void'
           GROUP BY merchant_key, category_id
         `;
-        const historicalByMerchantKey = new Map<string, { categoryId: typeof CategoryId.Type; count: number }>();
+        const historicalByMerchantKey = new Map<string, { categoryId: typeof CategoryId.Type; count: number; total: number }>();
         for (const row of historyRows) {
           const count = Number.parseInt(row.n, 10);
           const existing = historicalByMerchantKey.get(row.merchant_key);
-          if (existing === undefined || count > existing.count) {
-            historicalByMerchantKey.set(row.merchant_key, {
-              categoryId: row.category_id as typeof CategoryId.Type,
-              count,
-            });
-          }
+          const total = (existing?.total ?? 0) + count;
+          const leads = existing === undefined || count > existing.count;
+          historicalByMerchantKey.set(row.merchant_key, {
+            categoryId: leads ? (row.category_id as typeof CategoryId.Type) : existing.categoryId,
+            count: leads ? count : existing.count,
+            total,
+          });
         }
+        const categoryByKind = categoryByKindOf(
+          historyRows.map((row) => ({
+            payee: row.payee,
+            descriptionRaw: row.description_raw,
+            categoryId: row.category_id as typeof CategoryId.Type,
+            count: Number.parseInt(row.n, 10),
+          })),
+        );
 
         // Active category rules (Pitch 16). Fetched once and decoded with the shared RuleRow schema so the
         // pure evaluateRules reasons over the same shape the client streams. amounts arrive as NUMERIC
@@ -578,6 +594,7 @@ export class CategorizationStore extends Context.Service<CategorizationStore>()(
           keywordRules,
           posPrefixRules,
           historicalByMerchantKey,
+          categoryByKind,
           activeRules,
           options: DEFAULT_CATEGORIZATION_OPTIONS,
         } satisfies CategorizationContext;
@@ -1227,11 +1244,17 @@ export class CategorizationStore extends Context.Service<CategorizationStore>()(
       ) {
         const input = yield* decodeTriageCandidatesBatch(body);
         const chipsByKey: Record<string, ReadonlyArray<TriageChip>> = {};
+        const guessByKey: Record<string, InboxGuess | null> = {};
         const nonEmpty = input.groups.filter((group) => group.ids.length > 0);
         for (const group of input.groups) {
-          if (group.ids.length === 0) chipsByKey[group.key] = [];
+          if (group.ids.length === 0) {
+            chipsByKey[group.key] = [];
+            guessByKey[group.key] = null;
+          }
         }
-        if (nonEmpty.length === 0) return { chips_by_key: chipsByKey } satisfies TriageCandidatesBatchResult;
+        if (nonEmpty.length === 0) {
+          return { chips_by_key: chipsByKey, guess_by_key: guessByKey } satisfies TriageCandidatesBatchResult;
+        }
 
         const context = yield* loadContext();
         const allIds = Array.from(new Set(nonEmpty.flatMap((group) => [...group.ids])));
@@ -1244,16 +1267,17 @@ export class CategorizationStore extends Context.Service<CategorizationStore>()(
             const row = rowById.get(id);
             return row === undefined ? [] : [row];
           });
-          return [group.key, aggregateSelection(rows, input.person_id, context, popularRows)] as const;
+          return [group.key, rows, aggregateSelection(rows, input.person_id, context, popularRows)] as const;
         });
 
         const nameById = yield* loadCategoryNames(
-          Array.from(new Set(aggregates.flatMap(([, aggregate]) => Array.from(aggregate.keys())))),
+          Array.from(new Set(aggregates.flatMap(([, , aggregate]) => Array.from(aggregate.keys())))),
         );
-        for (const [key, aggregate] of aggregates) {
+        for (const [key, rows, aggregate] of aggregates) {
           chipsByKey[key] = chipsFrom(aggregate, nameById);
+          guessByKey[key] = inboxGuessOf(rows.map((row) => row.merchant_kind), chipsByKey[key]);
         }
-        return { chips_by_key: chipsByKey } satisfies TriageCandidatesBatchResult;
+        return { chips_by_key: chipsByKey, guess_by_key: guessByKey } satisfies TriageCandidatesBatchResult;
       });
 
       return {

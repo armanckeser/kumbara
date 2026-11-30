@@ -1,6 +1,8 @@
 **Categorizing every bank transaction by hand is a chore.**
 Kumbara files every charge from a merchant in one tap, so a month sorts in a few taps.
 
+Kumbara is a free, self-hosted alternative to Copilot Money and Monarch. You run Kumbara in Docker on your own server, and Kumbara pulls US and Canadian bank data through [SimpleFIN](https://www.simplefin.org/) (about $15 a year, paid to SimpleFIN).
+
 <p align="center"><b><a href="https://kumbara-demo.armanckeser.com/">Click around the live demo →</a></b> &nbsp;<sub>fake household, runs entirely in your browser</sub></p>
 
 <p align="center">
@@ -16,24 +18,33 @@ Kumbara files every charge from a merchant in one tap, so a month sorts in a few
   <tr>
     <td><sub><b>Budget.</b> Each bucket shows what is left per day, and where the paycheck went.</sub></td>
     <td><sub><b>Investments.</b> Value and trend across accounts.</sub></td>
-    <td><sub><b>Subscriptions.</b> Found in the transactions, no setup.</sub></td>
+    <td><sub><b>Subscriptions.</b> Found in the transactions without any setup.</sub></td>
   </tr>
 </table>
 
-- Files what it recognizes and asks about the rest once per merchant.
+- Files the merchants Kumbara knows and asks once about each new merchant.
 - Pairs transfers between your own accounts, so they never count as spending.
 - Needs / Wants / Savings budget with what's left per day.
 - Tracks stock grants, investments, and paychecks from gross to net.
 - Works with your own AI agent through a read-only DB role and the app's API.
 
-If Kumbara is useful to you, starring the repo helps other people find it, and [armanckeser.com/subscribe](https://armanckeser.com/subscribe) has ways to hear about new releases.
+If Kumbara is useful to you, starring the repo helps other people find Kumbara, and [armanckeser.com/subscribe](https://armanckeser.com/subscribe) has ways to hear about new releases.
+
+## Install
+
+Docker Compose 2.34 or newer, on a Raspberry Pi or any server. One household per install.
+
+```sh
+echo "AUTH_PASSWORD=choose-a-password" > .env
+docker compose -f oci://ghcr.io/armanckeser/kumbara-stack:latest up -d
+```
+
+Open `http://<your-server>:8080` and paste a SimpleFIN setup token in the app. Kumbara sets up the database on first start. The full list of settings is in [`app/docker-compose.selfhost.yml`](app/docker-compose.selfhost.yml), and `ghcr.io/armanckeser/kumbara:aio` runs everything in one container.
 
 <details>
-<summary>Self-host it</summary>
+<summary>Install from your server's app store</summary>
 
-Docker on a Raspberry Pi or any server, single household. Bank data comes through [SimpleFIN](https://www.simplefin.org/) (about $15 a year, paid to them). Setup is in [`app/DEPLOY.md`](app/DEPLOY.md).
-
-**From your server's app store:** add the catalog once, then install Kumbara like any other app.
+Add the catalog once, then install Kumbara like any other app.
 
 | Server | Where | Paste |
 | --- | --- | --- |
@@ -43,9 +54,23 @@ Docker on a Raspberry Pi or any server, single household. Bank data comes throug
 | Runtipi | Settings → App Stores → Add App Store | `https://github.com/armanckeser/selfhost-apps` |
 | Portainer | Settings → App Templates → URL | `https://armanckeser.github.io/selfhost-apps/portainer/templates.json` |
 
-Unraid's Community Apps doesn't list it yet; [selfhost-apps](https://github.com/armanckeser/selfhost-apps#add-the-catalog-to-your-server) has the template to add by hand.
+Unraid's Community Apps doesn't list Kumbara yet; [selfhost-apps](https://github.com/armanckeser/selfhost-apps#add-the-catalog-to-your-server) has the template to add by hand.
 
 </details>
+
+## Security and privacy
+
+Read this before you put bank data in Kumbara.
+
+- **Sign-in is off by default.** With no `AUTH_PASSWORD` (or OIDC with `AUTH_ENABLED=1`), anyone who can reach port 8080 sees your accounts. Set a password, or keep Kumbara behind something that already checks who gets in (Authelia, Authentik, a VPN-only port).
+- **Only the app port is published.** Postgres and Electric listen only on the stack's own Docker network. Set `DB_PASSWORD` before the first start to replace the default database password.
+- **What leaves your server:**
+  - SimpleFIN: Kumbara pulls your transactions once a day (`SYNC_INTERVAL_MINUTES`).
+  - Merchant logos: after each sync, the server guesses `<merchant>.com` for new merchants and loads that page to check the page title. Your browser then loads logos from Google's favicon service, which sees the merchant's domain. `DOMAIN_GUESS=off` stops the guesses.
+  - Stock prices: Kumbara asks Yahoo Finance for quotes on the tickers you hold.
+- Kumbara sends no telemetry.
+- Kumbara was built with AI coding agents (Claude Code) and has a test suite that runs in CI. Report security problems privately through [SECURITY.md](SECURITY.md).
+
 
 <details>
 <summary>Kumbara vs. Actual Budget</summary>
@@ -64,4 +89,4 @@ Developing Kumbara: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-Released under the GNU Affero General Public License v3.0 — see [LICENSE](LICENSE). If you run a modified version where other people can reach it, the AGPL asks you to publish your changes too.
+Released under the GNU Affero General Public License v3.0, see [LICENSE](LICENSE). If you run a modified version that other people can reach, the AGPL asks you to publish your changes too.

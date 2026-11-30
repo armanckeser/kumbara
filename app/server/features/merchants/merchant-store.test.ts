@@ -35,6 +35,7 @@ const contextWith = (overrides: Partial<CategorizationContext> = {}): Categoriza
   keywordRules: [],
   posPrefixRules: [],
   historicalByMerchantKey: new Map(),
+  categoryByKind: new Map(),
   // A merchant-resolution suggestion evaluates no rules (facts always carry ruleCategoryId null), so the
   // active-rules list is empty for these pure ranker cases.
   activeRules: [],

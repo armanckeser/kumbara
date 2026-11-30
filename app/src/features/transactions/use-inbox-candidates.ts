@@ -13,9 +13,19 @@ import { useEffect, useState } from "react";
 import { apiPost } from "../../lib/api";
 import type { TransactionGroupItem } from "./group-item";
 import type { TriageChip } from "./use-triage";
+import type { InboxGuessOf } from "../../../domain/categorization";
 
-/** row id -> its ranked category chips (server order). Absent key = not yet fetched / no candidates. */
-export type CandidatesByRowId = ReadonlyMap<string, readonly TriageChip[]>;
+/** The card's one filled answer, decided by the server: an evidenced category, or a transfer. */
+export type InboxGuess = InboxGuessOf<TriageChip>;
+
+/** One card's ranked chips (server order, for the picker) and its guess (null = ask, don't guess). */
+export interface InboxCandidates {
+  readonly chips: readonly TriageChip[];
+  readonly guess: InboxGuess | null;
+}
+
+/** row id -> its candidates. Absent key = not yet fetched / no candidates. */
+export type CandidatesByRowId = ReadonlyMap<string, InboxCandidates>;
 
 /** The underlying row ids of a group (primary + legs) — the set the ranker scores for that card. */
 const rowIdsOf = (item: TransactionGroupItem): string[] => {
@@ -45,12 +55,19 @@ export function useInboxCandidates(anomalies: readonly TransactionGroupItem[]): 
       setByRowId(new Map());
       return;
     }
-    apiPost<{ chips_by_key: Record<string, TriageChip[]> }>("triage/candidates-batch", {
+    apiPost<{
+      chips_by_key: Record<string, TriageChip[]>;
+      guess_by_key: Record<string, InboxGuess | null>;
+    }>("triage/candidates-batch", {
       groups: categoryRows.map((item) => ({ key: item.id, ids: rowIdsOf(item) })),
       person_id: null,
     })
       .then((result) => {
-        if (!cancelled) setByRowId(new Map(Object.entries(result.chips_by_key)));
+        if (cancelled) return;
+        const entries = Object.entries(result.chips_by_key).map(
+          ([key, chips]): [string, InboxCandidates] => [key, { chips, guess: result.guess_by_key[key] ?? null }],
+        );
+        setByRowId(new Map(entries));
       })
       .catch(() => {
         if (!cancelled) setByRowId(new Map());

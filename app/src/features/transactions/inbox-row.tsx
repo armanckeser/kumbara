@@ -21,6 +21,7 @@ import {
   Landmark,
   MapPin,
   Pill,
+  Dumbbell,
   Plane,
   Repeat,
   Search,
@@ -42,6 +43,7 @@ import { type InboxQuestion, matchRationale } from "./inbox-questions";
 import type { TimelineEntry } from "./inbox-timeline";
 import { descriptorSearchUrl } from "./lookup";
 import type { TriageChip } from "./use-triage";
+import type { InboxCandidates } from "./use-inbox-candidates";
 import { brandDomain } from "../brands/brand-domains";
 import { Face } from "@/components/merchant-face";
 
@@ -56,6 +58,7 @@ const KIND_ICONS: Record<BusinessKind, LucideIcon> = {
   fuel: Fuel,
   lodging: BedDouble,
   health: Pill,
+  fitness: Dumbbell,
   travel: Plane,
   transit: TrainFront,
   entertainment: Clapperboard,
@@ -162,7 +165,7 @@ export function InboxRow({
   /** A "Recurring · $10.99 /mo" hint when this merchant has a detected recurring series. */
   recurringHint?: string | null;
   /** The question's ranked category chips (Pitch 19), server-ordered. */
-  candidates?: readonly TriageChip[];
+  candidates?: InboxCandidates;
   /** A failed write to surface ON the row (it came back after an optimistic hide), or null. */
   error?: string | null;
   /** The row's recall panel is open. */
@@ -188,7 +191,8 @@ export function InboxRow({
   const isPaycheck = item.paycheckStatus === "diverged" && item.paycheck !== null;
 
   // The best answer is the one filled chip; the rest wait behind a tap on the row.
-  const { chips, hasMore } = cardChips(candidates ?? []);
+  const { chips, hasMore } = cardChips(candidates?.chips ?? []);
+  const serverGuess = candidates?.guess ?? null;
   const categorize: Answer = { label: "Categorize…", ariaLabel: "Categorize this", run: onCategorize };
   const transfer: Answer = {
     label: "Transfer",
@@ -217,23 +221,22 @@ export function InboxRow({
     guess = { ...categorize, label: "Categorize…" };
     others = [transfer, refund];
     icon = context?.kind != null ? KIND_ICONS[context.kind] : User;
+  } else if (serverGuess?.kind === "transfer") {
+    guess = transfer;
+    others = [categorize, refund];
+    icon = ArrowLeftRight;
   } else {
-    const [top, ...rest] = chips;
-    guess =
-      top === undefined
-        ? null
-        : {
-            label: top.category_name,
-            ariaLabel: `Categorize as ${top.category_name}`,
-            run: () => onPickCategory(top.category_id, top.category_name),
-          };
+    // The filled chip is the server's guess only; with none the row asks ("Categorize…") instead.
+    const top = serverGuess?.chip ?? null;
+    const asChip = (chip: TriageChip): Answer => ({
+      label: chip.category_name,
+      ariaLabel: `Categorize as ${chip.category_name}`,
+      run: () => onPickCategory(chip.category_id, chip.category_name),
+    });
+    guess = top === null ? categorize : asChip(top);
     others = [
-      ...rest.map((chip) => ({
-        label: chip.category_name,
-        ariaLabel: `Categorize as ${chip.category_name}`,
-        run: () => onPickCategory(chip.category_id, chip.category_name),
-      })),
-      ...(top === undefined || hasMore ? [{ ...categorize, label: top === undefined ? "Categorize…" : "More…" }] : []),
+      ...chips.filter((chip) => chip.category_id !== top?.category_id).map(asChip),
+      ...(top !== null ? [{ ...categorize, label: "More…" }] : []),
       transfer,
       refund,
     ];

@@ -15,6 +15,7 @@ import { CategoryId, PersonId } from "./common";
 import type { MerchantKey } from "./common";
 import type { MerchantCategoryPolicy, MerchantKind } from "./normalization";
 import type { RuleRow } from "./rule";
+import { businessKindOf, type BusinessKind } from "./inbox-context";
 
 // ---------- providers + the confidence they carry (§4.2) ----------
 
@@ -32,6 +33,11 @@ export const CategorizationProvider = Schema.Literals([
   "pos_prefix",
   "bridge_payee",
   "keyword",
+  // The category this merchant's past rows were mostly filed under — a guess for a merchant with history
+  // but no learned memory, including a `varies` merchant (most Amazon orders are still one category).
+  "history",
+  // The category the household mostly files this kind of business under (a pilates studio -> wellbeing).
+  "business_kind",
   // The household's most-used categories overall — the zero-signal fallback so a brand-new merchant still
   // gets plausible one-tap chips instead of an empty strip. Never auto-applies (far below every gate).
   "popular",
@@ -56,6 +62,9 @@ export const PROVIDER_CONFIDENCE: Record<CategorizationProvider, number> = {
   pos_prefix: 0.88,
   bridge_payee: 0.7,
   keyword: 0.5,
+  // Both sit at the review gate: shown as the inbox's guess, never auto-applied.
+  history: 0.6,
+  business_kind: 0.5,
   // Pure base-rate guess ("you usually pick Groceries") — display-only ranking weight, never a decision.
   popular: 0.2,
 };
@@ -122,7 +131,8 @@ export interface CategorizationFacts {
   /** merchant.kind. payment/transfer route to link detection and SKIP categorization (Appendix B.3). */
   readonly merchantKind: MerchantKind | null;
   /** merchant.category_policy. A `varies` merchant (one payee, many kinds of purchase) is ranked like a P2P
-   *  rail: only rules and the row's own words count, never a merchant-wide signal. null = no merchant row. */
+   *  rail, except that a clear majority in its own history still offers a guess (never auto-applied).
+   *  null = no merchant row. */
   readonly categoryPolicy: MerchantCategoryPolicy | null;
   /** The normalized bridge-payee key (provider #4). Often equals merchantKey; separate so a canonical
    *  bridge payee can resolve even when the description-derived key did not. */
@@ -161,9 +171,14 @@ export interface CategorizationContext {
   readonly keywordRules: ReadonlyArray<KeywordRuleResolved>;
   /** The resolved POS-prefix dictionary (the pos_prefix provider). Prefix-matched against description_raw. */
   readonly posPrefixRules: ReadonlyArray<PosPrefixRuleResolved>;
-  /** merchant_key -> the most-frequent past category the household assigned it + the count. Not a
-   *  provider; a tiebreak between equal-confidence candidates and the "why" count on memory chips. */
-  readonly historicalByMerchantKey: ReadonlyMap<string, { readonly categoryId: typeof CategoryId.Type; readonly count: number }>;
+  /** merchant_key -> the most-frequent past category the household assigned it, its count and the
+   *  merchant's total. Feeds the history provider, the tiebreak, and the "why" count on memory chips. */
+  readonly historicalByMerchantKey: ReadonlyMap<
+    string,
+    { readonly categoryId: typeof CategoryId.Type; readonly count: number; readonly total: number }
+  >;
+  /** business kind -> the category the household mostly files that kind under (the business_kind provider). */
+  readonly categoryByKind: ReadonlyMap<BusinessKind, typeof CategoryId.Type>;
   /** The ACTIVE category rules (Pitch 16), fetched once. The store evaluates them per row via the pure
    *  evaluateRules (domain/rule.ts) and folds the winner into each row's facts as `ruleCategoryId` — kept
    *  here (not in the ranker) so the rule engine has one home. */
@@ -184,7 +199,7 @@ export const memoryKey = (merchantKey: MerchantKey, holder: typeof PersonId.Type
 // ---------- the pure ranker ----------
 
 /**
- * Rank the category candidates for one transaction, highest-confidence first. Runs all five providers,
+ * Rank the category candidates for one transaction, highest-confidence first. Runs every provider,
  * keeps the strongest provider per distinct category, and orders by confidence then by historical
  * frequency (a merchant the household has categorized 20× as Restaurants outranks a 1× guess at the same
  * confidence). A payment/transfer merchant yields [] — those route to link detection, never categorization
@@ -204,10 +219,12 @@ export const rankCandidates = (
   // Venmo was dinner" into "every Venmo is dinner", and is skipped.
   // A `varies` merchant is the same problem one level up: a card issuer's portal books rent AND dining under
   // one payee, so its merchant-level signals would make "the last one was dinner" into "every one is dinner".
+  // Its history is the exception below: a majority across many rows is evidence, and only ever a guess.
   const railOnly = facts.merchantKind === "p2p" || facts.categoryPolicy === "varies";
 
   const confidenceOf = context.options.providerConfidence;
-  const historical = facts.merchantKey === null || railOnly
+  // A varies merchant's history still counts as a guess (it never auto-applies); a P2P rail's does not.
+  const historical = facts.merchantKey === null || facts.merchantKind === "p2p"
     ? undefined
     : context.historicalByMerchantKey.get(facts.merchantKey);
 
@@ -268,6 +285,20 @@ export const rankCandidates = (
     }
   }
 
+  // history — the category most of this merchant's past rows went to (at least 2 rows and half of them).
+  if (historical !== undefined && historical.count >= 2 && historical.count * 2 >= historical.total) {
+    raw.push({ category_id: historical.categoryId, confidence: confidenceOf.history, provider: "history", matchCount: historical.count });
+  }
+
+  // business_kind — what the household files this kind of business under, when the name says the kind.
+  if (facts.merchantKind !== "p2p") {
+    const kind = businessKindOf(facts.matchText, facts.descriptionRaw ?? "");
+    const kindCategory = kind === null ? undefined : context.categoryByKind.get(kind);
+    if (kindCategory !== undefined) {
+      raw.push({ category_id: kindCategory, confidence: confidenceOf.business_kind, provider: "business_kind", matchCount: null });
+    }
+  }
+
   // Dedup by category, keeping the highest-confidence provider for each.
   const bestByCategory = new Map<string, CandidateCategory>();
   for (const candidate of raw) {
@@ -306,4 +337,58 @@ export const decideCategorization = (
   if (top.confidence >= context.options.autoApplyGate) return { _tag: "AutoApply", top };
   if (top.confidence >= context.options.reviewGate) return { _tag: "Review", candidates: ranked.slice(0, 2) };
   return { _tag: "Uncategorized" };
+};
+
+/** One merchant's past rows filed under one category, with the words that name its kind of business. */
+export interface KindHistoryRow {
+  readonly payee: string;
+  readonly descriptionRaw: string;
+  readonly categoryId: typeof CategoryId.Type;
+  readonly count: number;
+}
+
+/**
+ * business kind -> the category the household mostly files that kind under, learned from past rows. A kind
+ * maps only when one category holds at least 3 rows and half of that kind's rows, so a kind the household
+ * splits evenly (or barely has) yields no guess.
+ */
+export const categoryByKindOf = (
+  rows: ReadonlyArray<KindHistoryRow>,
+): ReadonlyMap<BusinessKind, typeof CategoryId.Type> => {
+  const countsByKind = new Map<BusinessKind, Map<typeof CategoryId.Type, number>>();
+  for (const row of rows) {
+    const kind = businessKindOf(row.payee, row.descriptionRaw);
+    if (kind === null || kind === "person") continue;
+    const counts = countsByKind.get(kind) ?? new Map<typeof CategoryId.Type, number>();
+    counts.set(row.categoryId, (counts.get(row.categoryId) ?? 0) + row.count);
+    countsByKind.set(kind, counts);
+  }
+  const result = new Map<BusinessKind, typeof CategoryId.Type>();
+  for (const [kind, counts] of countsByKind) {
+    const total = Array.from(counts.values()).reduce((sum, n) => sum + n, 0);
+    const [categoryId, top] = Array.from(counts.entries()).sort((a, b) => b[1] - a[1])[0];
+    if (top >= 3 && top * 2 >= total) result.set(kind, categoryId);
+  }
+  return result;
+};
+
+/** The inbox's one filled answer for a selection: an evidenced category, or "this moved my own money". */
+export type InboxGuessOf<Chip> = { readonly kind: "category"; readonly chip: Chip } | { readonly kind: "transfer" };
+
+/**
+ * Decide the inbox card's guess from the selection's merchant kinds and its ranked chips. A selection of
+ * payments/transfers is a transfer. Otherwise the top chip, but only when a real provider put it at or above
+ * the review gate — the popular filler pads the picker and is never a guess. null = ask, don't guess.
+ */
+export const inboxGuessOf = <Chip extends { readonly provider: CategorizationProvider; readonly confidence: number }>(
+  merchantKinds: ReadonlyArray<string | null>,
+  chips: ReadonlyArray<Chip>,
+  options: CategorizationOptions = DEFAULT_CATEGORIZATION_OPTIONS,
+): InboxGuessOf<Chip> | null => {
+  if (merchantKinds.length > 0 && merchantKinds.every((kind) => kind === "payment" || kind === "transfer")) {
+    return { kind: "transfer" };
+  }
+  const top = chips[0];
+  if (top === undefined || top.provider === "popular" || top.confidence < options.reviewGate) return null;
+  return { kind: "category", chip: top };
 };
