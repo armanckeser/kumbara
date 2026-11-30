@@ -97,6 +97,8 @@ Read this before you put bank data in Kumbara.
 
 Developing Kumbara: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+[![As seen on Open Source Alternatives](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to)
+
 ## License
 
 Released under the GNU Affero General Public License v3.0, see [LICENSE](LICENSE). If you run a modified version that other people can reach, the AGPL asks you to publish your changes too.

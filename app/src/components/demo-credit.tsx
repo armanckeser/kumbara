@@ -23,6 +23,19 @@ export function DemoCredit() {
           Privacy
         </a>
       </p>
+      {/* The listing badge opensourcealternatives.to asks free listings to carry. Served from public/ so the demo makes
+          no request to a third party (armanckeser.com/privacy lists who can see a visit). */}
+      <p className="mt-3">
+        <a href="https://www.opensourcealternatives.to" target="_blank" rel="noopener" className="inline-block opacity-70 transition-opacity hover:opacity-100">
+          <img
+            src="/badge-osa.svg"
+            alt="As seen on Open Source Alternatives"
+            width={270}
+            height={20}
+            loading="lazy"
+          />
+        </a>
+      </p>
     </footer>
   );
 }
