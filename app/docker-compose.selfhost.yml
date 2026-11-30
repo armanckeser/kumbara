@@ -36,6 +36,9 @@ services:
       OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
       OIDC_AUTH_EXTERNAL_URL: ${OIDC_AUTH_EXTERNAL_URL:-}
       OIDC_SCOPES: ${OIDC_SCOPES:-openid email profile}
+      # Lets your own AI agent read Kumbara (skills/kumbara) with `Authorization: Bearer <token>` while sign-in
+      # is on. Leave empty and Kumbara generates one on first start; set it to choose your own.
+      AGENT_API_TOKEN: ${AGENT_API_TOKEN:-}
       # SimpleFIN allows 24 pulls a day; one scheduled pull a day leaves room for "Sync now".
       SYNC_INTERVAL_MINUTES: ${SYNC_INTERVAL_MINUTES:-1440}
       # Merchant logos: after each sync, guess "<name>.com" for new merchants and keep it when the site's

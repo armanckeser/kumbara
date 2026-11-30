@@ -26,7 +26,7 @@ Kumbara is a free, self-hosted alternative to Copilot Money and Monarch. You run
 - Pairs transfers between your own accounts, so they never count as spending.
 - Needs / Wants / Savings budget with what's left per day.
 - Tracks stock grants, investments, and paychecks from gross to net.
-- Works with your own AI agent through a read-only DB role and the app's API.
+- Answers questions from your own AI agent through the Kumbara skill (below).
 
 ### Things to try in the demo
 
@@ -37,6 +37,19 @@ Kumbara is a free, self-hosted alternative to Copilot Money and Monarch. You run
 | [Subscriptions](https://kumbara-demo.armanckeser.com/subscriptions) | The paycheck and every monthly charge, found in the transactions. |
 | [Rules](https://kumbara-demo.armanckeser.com/rules) | Every rule Kumbara applies automatically, grouped by merchant, so you can see why a charge got a category. |
 | [Investments](https://kumbara-demo.armanckeser.com/investments) | Value and trend across every investment account. |
+
+### Ask your agent
+
+Install the skill with `npx skills add armanckeser/kumbara`, then ask Claude Code, Codex or any agent that runs commands:
+
+| Ask | What the agent does |
+|---|---|
+| "Where did my money go this month?" | Reads the month's budget and names the biggest categories and payees. |
+| "How much did I spend at Starbucks this year?" | Sums that merchant's charges, leaving out transfers between your own accounts. |
+| "What's still uncategorized?" | Lists the unsorted payees with counts and totals, biggest first. |
+| "Was November worse than usual?" | Compares the month with the last six and names the categories that moved. |
+
+The skill only reads. With sign-in on, the agent needs the instance's `AGENT_API_TOKEN`; [the skill](skills/kumbara/SKILL.md) says where to find the token.
 
 If Kumbara is useful to you, starring the repo helps other people find Kumbara, and [armanckeser.com/subscribe](https://armanckeser.com/subscribe) has ways to hear about new releases.
 
@@ -90,7 +103,7 @@ Read this before you put bank data in Kumbara.
 | **Daily habit** | Clear an inbox of questions, grouped by merchant | Categorize the register, reconcile |
 | **Budget style** | Needs / Wants / Savings with what's left per day | Zero-based envelopes |
 | **Stock plans (RSUs)** | Grants, vesting schedules, value of what's still coming | Not built in |
-| **AI agents** | Designed for one: read-only DB role, every action an API call | Node API for scripts |
+| **AI agents** | A skill your agent installs with one command; every action is an API call | Node API for scripts |
 | **Bank sync** | SimpleFIN (US/Canada) | SimpleFIN, GoCardless |
 
 </details>
