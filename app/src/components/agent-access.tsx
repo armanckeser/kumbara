@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { apiGet } from "@/lib/api";
+import { apiGet, apiPost } from "@/lib/api";
 
-type AgentAccess = { signIn: "off" } | { signIn: "on"; token: string | null };
+type AgentAccess = { signIn: "off" } | { signIn: "on"; token: string | null; source: "env" | "generated" };
 
 /**
  * What a self-hoster needs to point their own agent (the Kumbara skill, an MCP client) at this instance.
@@ -13,6 +13,18 @@ type AgentAccess = { signIn: "off" } | { signIn: "on"; token: string | null };
 export function AgentAccessPanel() {
   const [access, setAccess] = useState<AgentAccess | "loading" | "failed">("loading");
   const [copied, setCopied] = useState<"token" | "setup" | null>(null);
+  const [rotation, setRotation] = useState<"idle" | "confirming" | "working" | "failed">("idle");
+
+  const rotate = () => {
+    setRotation("working");
+    apiPost<AgentAccess>("agent-access/rotate", {}).then(
+      (next) => {
+        setAccess(next);
+        setRotation("idle");
+      },
+      () => setRotation("failed"),
+    );
+  };
 
   useEffect(() => {
     apiGet<AgentAccess>("agent-access").then(setAccess, () => setAccess("failed"));
@@ -72,6 +84,29 @@ export function AgentAccessPanel() {
         </Button>
       </div>
       {install}
+      {access.source === "generated" && (
+        <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
+          {rotation === "confirming" ? (
+            <>
+              <p className="text-sm text-text-secondary">Every agent using the current token stops working until that agent gets the new token.</p>
+              <div className="flex gap-2">
+                <Button variant="destructive" className="w-fit" onClick={rotate}>
+                  Make a new token
+                </Button>
+                <Button variant="ghost" className="w-fit" onClick={() => setRotation("idle")}>
+                  Cancel
+                </Button>
+              </div>
+            </>
+          ) : (
+            <Button variant="ghost" className="w-fit" disabled={rotation === "working"} onClick={() => setRotation("confirming")}>
+              <RefreshCw className="size-4" />
+              {rotation === "working" ? "Making a new token…" : "New token"}
+            </Button>
+          )}
+          {rotation === "failed" && <p className="text-sm text-destructive">Couldn’t make a new token. The current token still works.</p>}
+        </div>
+      )}
     </div>
   );
 }

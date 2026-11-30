@@ -41,14 +41,20 @@ export const authEnabled = oidcEnabled || passwordEnabled;
 // OIDC session cookie; the agent has no cookie and hits /api/* from wherever it runs — through the public URL,
 // over SSH, etc. — so it presents `Authorization: Bearer <AGENT_API_TOKEN>` instead. Optional: unset -> the
 // header path is simply disabled (cookie-only). Set it in server/.env (R5), never in the browser.
-const AGENT_API_TOKEN = readEnv(process.env.AGENT_API_TOKEN);
+// Read on every request, not at import: rotation (agent-token.ts) replaces the value in process.env.
+const agentApiToken = (): string | undefined => readEnv(process.env.AGENT_API_TOKEN);
+// "generated" when boot.ts created the token and stored it in instance_secret, so the app can rotate it. A token
+// set in .env stays "env": rotating it here would be undone by the next restart.
+const agentTokenSource = (): "env" | "generated" =>
+  process.env.AGENT_API_TOKEN_SOURCE === "generated" ? "generated" : "env";
 
 // Constant-time compare so a caller can't recover the token byte-by-byte via response timing. Length is
 // compared first (timingSafeEqual throws on unequal-length buffers) — a benign leak of "wrong length".
 const tokenMatches = (presented: string): boolean => {
-  if (AGENT_API_TOKEN === undefined) return false;
+  const expected = agentApiToken();
+  if (expected === undefined) return false;
   const a = Buffer.from(presented);
-  const b = Buffer.from(AGENT_API_TOKEN);
+  const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
 };
 
@@ -227,8 +233,17 @@ export const meHandler = async (c: Context): Promise<Response> => {
 export const agentAccessHandler = (c: Context): Response => {
   if (!authEnabled) return c.json({ signIn: "off" });
   if (hasValidAgentToken(c)) return c.json({ error: "sign in from a browser to see the agent token" }, 403);
-  if (AGENT_API_TOKEN === undefined) return c.json({ signIn: "on", token: null });
-  return c.json({ signIn: "on", token: AGENT_API_TOKEN });
+  const token = agentApiToken();
+  if (token === undefined) return c.json({ signIn: "on", token: null, source: agentTokenSource() });
+  return c.json({ signIn: "on", token, source: agentTokenSource() });
+};
+
+/** Who may rotate: a signed-in browser, only when sign-in is on and the token is the app's own (not from .env). */
+export const agentTokenRotationRefusal = (c: Context): Response | undefined => {
+  if (!authEnabled) return c.json({ error: "sign-in is off, so there is no agent token" }, 409);
+  if (hasValidAgentToken(c)) return c.json({ error: "sign in from a browser to change the agent token" }, 403);
+  if (agentTokenSource() === "env") return c.json({ error: "the agent token is set in .env; change it there" }, 409);
+  return undefined;
 };
 
 /**

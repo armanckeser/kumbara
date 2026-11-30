@@ -6,12 +6,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Hono } from "hono";
 
 const buildTestApp = async () => {
-  const { apiAuthGuard, agentAccessHandler } = await import("./auth");
+  const { apiAuthGuard, agentAccessHandler, agentTokenRotationRefusal } = await import("./auth");
   const { passwordLogin } = await import("./password");
   const app = new Hono();
   app.post("/auth/login", passwordLogin);
   app.use("/api/*", apiAuthGuard());
   app.get("/api/agent-access", agentAccessHandler);
+  app.post("/api/agent-access/rotate", (c) => agentTokenRotationRefusal(c) ?? c.json({ rotated: "yes" }));
   return app;
 };
 
@@ -38,7 +39,7 @@ describe("agent access", () => {
     const app = await buildTestApp();
     const response = await app.request("/api/agent-access", { headers: { Cookie: await signIn(app) } });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ signIn: "on", token: "agent-token-1" });
+    expect(await response.json()).toEqual({ signIn: "on", token: "agent-token-1", source: "env" });
   });
 
   it("refuses_a_caller_holding_only_the_token", async () => {
@@ -57,5 +58,17 @@ describe("agent access", () => {
     vi.stubEnv("AUTH_PASSWORD", "");
     const app = await buildTestApp();
     expect(await (await app.request("/api/agent-access")).json()).toEqual({ signIn: "off" });
+  });
+
+  it("lets_a_browser_rotate_only_a_token_the_app_generated", async () => {
+    const fromEnv = await buildTestApp();
+    const envCookie = await signIn(fromEnv);
+    expect((await fromEnv.request("/api/agent-access/rotate", { method: "POST", headers: { Cookie: envCookie } })).status).toBe(409);
+    vi.resetModules();
+    vi.stubEnv("AGENT_API_TOKEN_SOURCE", "generated");
+    const generated = await buildTestApp();
+    const cookie = await signIn(generated);
+    expect((await generated.request("/api/agent-access/rotate", { method: "POST", headers: { Cookie: cookie } })).status).toBe(200);
+    expect((await generated.request("/api/agent-access/rotate", { method: "POST", headers: { Authorization: "Bearer agent-token-1" } })).status).toBe(403);
   });
 });

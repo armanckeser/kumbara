@@ -69,7 +69,10 @@ const boot = Effect.gen(function* () {
   yield* migrate;
   yield* secret("SESSION_SECRET", "session_secret");
   yield* vapidKeys;
-  if (signInOn) yield* secret("AGENT_API_TOKEN", "agent_api_token");
+  if (signInOn) {
+    if (!isSet("AGENT_API_TOKEN")) process.env.AGENT_API_TOKEN_SOURCE = "generated";
+    yield* secret("AGENT_API_TOKEN", "agent_api_token");
+  }
   if (process.env.AUTH_ENABLED === "1") yield* secret("OIDC_AUTH_SECRET", "oidc_auth_secret");
 });
 

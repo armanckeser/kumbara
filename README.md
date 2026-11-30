@@ -117,7 +117,7 @@ Read this before you put bank data in Kumbara.
   - SimpleFIN: Kumbara pulls your transactions once a day (`SYNC_INTERVAL_MINUTES`).
   - Merchant logos: after each sync, the server guesses `<merchant>.com` for new merchants and loads that page to check the page title. Your browser then loads logos from Google's favicon service, which sees the merchant's domain. `DOMAIN_GUESS=off` stops the guesses.
   - Stock prices: Kumbara asks Yahoo Finance for quotes on the tickers you hold.
-- The agent token under **More → Agent access** can read every transaction. Kumbara shows the token only to a signed-in browser.
+- The agent token under **More → Agent access** can read every transaction. Kumbara shows the token only to a signed-in browser, and **New token** there retires the old one at once.
 - Kumbara sends no telemetry.
 - Kumbara was built with AI coding agents (Claude Code) and has a test suite that runs in CI. Report security problems privately through [SECURITY.md](SECURITY.md).
 

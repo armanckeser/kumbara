@@ -17,6 +17,7 @@ import type { ManagedRuntime } from "effect";
 import type { SqlClient } from "effect/unstable/sql/SqlClient";
 import { runResult } from "./http";
 import { mcpRequest } from "./features/mcp/mcp";
+import { rotateAgentTokenRequest } from "./features/auth/agent-token";
 import type {
   AccountStore,
   FeedSource,
@@ -160,6 +161,7 @@ import {
 import { VAPID_PUBLIC_KEY, pushEnabled } from "./features/push/vapid";
 import {
   agentAccessHandler,
+  agentTokenRotationRefusal,
   apiAuthGuard,
   forceSameSiteLax,
   initAuth,
@@ -310,6 +312,9 @@ export function buildApp<ER>(runtime: ManagedRuntime.ManagedRuntime<AppServices,
   // (never a redirect — that would feed the Electric long-poll an HTML login page). No-op when auth disabled.
   app.use("/api/*", apiAuthGuard());
   app.get("/api/agent-access", agentAccessHandler);
+  app.post("/api/agent-access/rotate", async (context) =>
+    agentTokenRotationRefusal(context) ?? respond(context, runResult(runtime, rotateAgentTokenRequest())),
+  );
   // Read-only MCP endpoint for the user's own AI client (features/mcp). Stateless: no session, no SSE stream,
   // so GET is 405 as the Streamable HTTP transport allows.
   app.post("/api/mcp", async (context) => {
