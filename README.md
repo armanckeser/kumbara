@@ -26,7 +26,7 @@ Kumbara is a free, self-hosted alternative to Copilot Money and Monarch. You run
 - Pairs transfers between your own accounts, so they never count as spending.
 - Needs / Wants / Savings budget with what's left per day.
 - Tracks stock grants, investments, and paychecks from gross to net.
-- Answers questions from your own AI agent through the Kumbara skill (below).
+- Answers questions from your own AI client: a read-only MCP server for Claude Desktop and Cursor, and a skill for coding agents.
 
 ### Things to try in the demo
 
@@ -49,7 +49,33 @@ Install the skill with `npx skills add armanckeser/kumbara`, then ask Claude Cod
 | "What's still uncategorized?" | Lists the unsorted payees with counts and totals, biggest first. |
 | "Was November worse than usual?" | Compares the month with the last six and names the categories that moved. |
 
-The skill only reads. With sign-in on, the agent needs the instance's `AGENT_API_TOKEN`; [the skill](skills/kumbara/SKILL.md) says where to find the token.
+The skill only reads. With sign-in on, the agent needs the token from **More → Agent access** in the app.
+
+### Connect Claude Desktop, Claude Code or Cursor (MCP)
+
+Kumbara serves a read-only MCP server at `<your Kumbara address>/api/mcp`, with tools for the month's budget, spending history, a category's transactions, transaction search, subscriptions and accounts. The token comes from **More → Agent access**.
+
+Claude Code:
+
+```sh
+claude mcp add --transport http kumbara http://my-server:8080/api/mcp --header "Authorization: Bearer <token>"
+```
+
+Claude Desktop, in `claude_desktop_config.json` (`mcp-remote` bridges to a server on your home network; `--allow-http` is only for a plain-http address):
+
+```json
+{
+  "mcpServers": {
+    "kumbara": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://my-server:8080/api/mcp", "--allow-http", "--header", "Authorization:Bearer ${KUMBARA_TOKEN}"],
+      "env": { "KUMBARA_TOKEN": "<token>" }
+    }
+  }
+}
+```
+
+ChatGPT can't connect yet: ChatGPT needs a public address with OAuth sign-in.
 
 If Kumbara is useful to you, starring the repo helps other people find Kumbara, and [armanckeser.com/subscribe](https://armanckeser.com/subscribe) has ways to hear about new releases.
 
@@ -91,6 +117,7 @@ Read this before you put bank data in Kumbara.
   - SimpleFIN: Kumbara pulls your transactions once a day (`SYNC_INTERVAL_MINUTES`).
   - Merchant logos: after each sync, the server guesses `<merchant>.com` for new merchants and loads that page to check the page title. Your browser then loads logos from Google's favicon service, which sees the merchant's domain. `DOMAIN_GUESS=off` stops the guesses.
   - Stock prices: Kumbara asks Yahoo Finance for quotes on the tickers you hold.
+- The agent token under **More → Agent access** can read every transaction. Kumbara shows the token only to a signed-in browser.
 - Kumbara sends no telemetry.
 - Kumbara was built with AI coding agents (Claude Code) and has a test suite that runs in CI. Report security problems privately through [SECURITY.md](SECURITY.md).
 
@@ -103,7 +130,7 @@ Read this before you put bank data in Kumbara.
 | **Daily habit** | Clear an inbox of questions, grouped by merchant | Categorize the register, reconcile |
 | **Budget style** | Needs / Wants / Savings with what's left per day | Zero-based envelopes |
 | **Stock plans (RSUs)** | Grants, vesting schedules, value of what's still coming | Not built in |
-| **AI agents** | A skill your agent installs with one command; every action is an API call | Node API for scripts |
+| **AI agents** | Read-only MCP server plus a skill for coding agents; every action is an API call | Node API for scripts |
 | **Bank sync** | SimpleFIN (US/Canada) | SimpleFIN, GoCardless |
 
 </details>

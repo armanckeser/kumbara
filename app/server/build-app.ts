@@ -16,6 +16,7 @@ import type { Context as HonoContext } from "hono";
 import type { ManagedRuntime } from "effect";
 import type { SqlClient } from "effect/unstable/sql/SqlClient";
 import { runResult } from "./http";
+import { mcpRequest } from "./features/mcp/mcp";
 import type {
   AccountStore,
   FeedSource,
@@ -158,6 +159,7 @@ import {
 } from "./features/rules/router";
 import { VAPID_PUBLIC_KEY, pushEnabled } from "./features/push/vapid";
 import {
+  agentAccessHandler,
   apiAuthGuard,
   forceSameSiteLax,
   initAuth,
@@ -307,6 +309,14 @@ export function buildApp<ER>(runtime: ManagedRuntime.ManagedRuntime<AppServices,
   // business endpoint. /api/* is always fetch/XHR from the SPA, so the guard returns 401 JSON on no session
   // (never a redirect — that would feed the Electric long-poll an HTML login page). No-op when auth disabled.
   app.use("/api/*", apiAuthGuard());
+  app.get("/api/agent-access", agentAccessHandler);
+  // Read-only MCP endpoint for the user's own AI client (features/mcp). Stateless: no session, no SSE stream,
+  // so GET is 405 as the Streamable HTTP transport allows.
+  app.post("/api/mcp", async (context) => {
+    const reply = await runResult(runtime, mcpRequest(await context.req.json().catch(() => null), new Date().toISOString()));
+    return reply.status === 202 ? context.body(null, 202) : respond(context, Promise.resolve(reply));
+  });
+  app.get("/api/mcp", (context) => context.json({ error: "POST JSON-RPC messages to this endpoint" }, 405));
 
   // ---------- Electric read-path proxy ----------
   for (const table of [

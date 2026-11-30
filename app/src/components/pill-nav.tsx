@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Home, Wallet, Receipt, Inbox, Store, PieChart, LineChart, Bell, MoreHorizontal, Repeat, LogOut, ListChecks, type LucideIcon } from "lucide-react";
+import { Home, Wallet, Receipt, Inbox, Store, PieChart, LineChart, Bell, MoreHorizontal, Repeat, LogOut, ListChecks, Bot, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useScrollDirection } from "@/lib/use-scroll-direction";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { NotificationSettings } from "@/components/notification-settings";
+import { AgentAccessPanel } from "@/components/agent-access";
 import { useTransactionItems } from "@/features/transactions/use-transaction-items";
 import { openInboxQuestionCount } from "@/features/home/home-summary";
 
@@ -57,6 +58,7 @@ export function PillNav() {
   const direction = useScrollDirection();
   const hidden = direction === "down";
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [agentOpen, setAgentOpen] = useState(false);
 
   // How many inbox questions are still open — the SAME projection the Inbox route and the Home card use
   // (R2), so the badge, the card, and the queue header can never disagree. Zero means no badge (nothing
@@ -83,7 +85,11 @@ export function PillNav() {
             <span className="hidden sm:inline">{label}</span>
           </Link>
         ))}
-        <MoreMenu inboxCount={inboxCount} onSelectNotifications={() => setNotificationsOpen(true)} />
+        <MoreMenu
+          inboxCount={inboxCount}
+          onSelectNotifications={() => setNotificationsOpen(true)}
+          onSelectAgentAccess={() => setAgentOpen(true)}
+        />
       </div>
 
       <Sheet open={notificationsOpen} onOpenChange={setNotificationsOpen}>
@@ -109,6 +115,15 @@ export function PillNav() {
           </div>
         </SheetContent>
       </Sheet>
+
+      <Sheet open={agentOpen} onOpenChange={setAgentOpen}>
+        <SheetContent className="max-h-[80dvh]">
+          <SheetHeader>
+            <SheetTitle>Agent access</SheetTitle>
+          </SheetHeader>
+          <div className="px-4 pb-4">{agentOpen && <AgentAccessPanel />}</div>
+        </SheetContent>
+      </Sheet>
     </nav>
   );
 }
@@ -122,9 +137,11 @@ export function PillNav() {
 function MoreMenu({
   inboxCount,
   onSelectNotifications,
+  onSelectAgentAccess,
 }: {
   inboxCount: number;
   onSelectNotifications: () => void;
+  onSelectAgentAccess: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -209,6 +226,21 @@ function MoreMenu({
             <Bell className="size-[18px] shrink-0" strokeWidth={2} />
             Notifications
           </button>
+          {/* The static demo has no server and no token to show. */}
+          {import.meta.env.VITE_DEMO !== "1" && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onSelectAgentAccess();
+              }}
+              className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-text-secondary transition-colors hover:bg-surface-overlay hover:text-text-primary active:bg-surface-overlay"
+            >
+              <Bot className="size-[18px] shrink-0" strokeWidth={2} />
+              Agent access
+            </button>
+          )}
         </div>
       )}
     </div>

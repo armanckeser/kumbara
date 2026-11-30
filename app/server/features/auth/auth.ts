@@ -219,6 +219,19 @@ export const meHandler = async (c: Context): Promise<Response> => {
 };
 
 /**
+ * The agent token for the signed-in owner, so a self-hoster can connect their own agent (the Kumbara skill, an
+ * MCP client) without reading the database. Mounted behind apiAuthGuard. A request that got in WITH the token is
+ * refused: a leaked token must not be able to read itself back, only a browser session can. With sign-in off the
+ * API is open, so there is no token to hand out.
+ */
+export const agentAccessHandler = (c: Context): Response => {
+  if (!authEnabled) return c.json({ signIn: "off" });
+  if (hasValidAgentToken(c)) return c.json({ error: "sign in from a browser to see the agent token" }, 403);
+  if (AGENT_API_TOKEN === undefined) return c.json({ signIn: "on", token: null });
+  return c.json({ signIn: "on", token: AGENT_API_TOKEN });
+};
+
+/**
  * The guard for the whole /api/* surface (JSON endpoints + the Electric shape proxy). Admits a request that
  * carries EITHER of two credentials:
  *   - a valid OIDC session cookie (the browser — you + wife), or

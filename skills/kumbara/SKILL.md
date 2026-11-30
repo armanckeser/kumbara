@@ -18,11 +18,11 @@ conversation.
 
 1. Ask for the address of their Kumbara, for example `http://my-server:8080`.
 2. Check whether sign-in is on: `curl -s -o /dev/null -w '%{http_code}' <address>/api/budget`.
-   `200` means no token is needed. `401` means Kumbara needs the instance's agent token:
-   - If they set `AGENT_API_TOKEN` in Kumbara's `.env`, that value is the token.
-   - Otherwise Kumbara generated one on first start. With the standard compose stack, they can print the token with
-     `docker compose -p kumbara exec postgres psql -U postgres -d app -tAc "SELECT value FROM instance_secret WHERE key = 'agent_api_token'"`.
-     Ask the user to run that and paste the result, or to set `AGENT_API_TOKEN` themselves and restart Kumbara.
+   `200` means no token is needed. `401` means Kumbara needs the instance's agent token. Ask the user to
+   open Kumbara, tap **More → Agent access → Copy setup**, and paste the two lines (`KUMBARA_URL` and
+   `KUMBARA_TOKEN`) into the terminal or wherever you keep environment variables.
+   Older versions without that menu: the token is `AGENT_API_TOKEN` in Kumbara's `.env`, or with the standard
+   compose stack `docker compose -p kumbara exec postgres psql -U postgres -d app -tAc "SELECT value FROM instance_secret WHERE key = 'agent_api_token'"`.
 3. Use the token as `Authorization: Bearer <token>`. Keep the token in an environment
    variable, never in a command you show the user or in a file.
 
