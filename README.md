@@ -28,6 +28,16 @@ Kumbara is a free, self-hosted alternative to Copilot Money and Monarch. You run
 - Tracks stock grants, investments, and paychecks from gross to net.
 - Works with your own AI agent through a read-only DB role and the app's API.
 
+### Things to try in the demo
+
+| Open | What happens |
+|---|---|
+| [Inbox](https://kumbara-demo.armanckeser.com/inbox) | One tap confirms a transfer between your own accounts, one tap accepts the best guess for each merchant. |
+| [Budget](https://kumbara-demo.armanckeser.com/budget) | Needs, Wants and Savings each show what is left per day, and where the paycheck went. |
+| [Subscriptions](https://kumbara-demo.armanckeser.com/subscriptions) | The paycheck and every monthly charge, found in the transactions. |
+| [Rules](https://kumbara-demo.armanckeser.com/rules) | Every rule Kumbara applies automatically, grouped by merchant, so you can see why a charge got a category. |
+| [Investments](https://kumbara-demo.armanckeser.com/investments) | Value and trend across every investment account. |
+
 If Kumbara is useful to you, starring the repo helps other people find Kumbara, and [armanckeser.com/subscribe](https://armanckeser.com/subscribe) has ways to hear about new releases.
 
 ## Install
