@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SimpleFIN setup guide: connect your bank to a self-hosted budget</title>
+<meta name="description" content="Set up SimpleFIN Bridge with a self-hosted budget app: price, setup token steps, the 90-day limit, and fixes for missing accounts and late data.">
+<link rel="canonical" href="https://kumbara-demo.armanckeser.com/guides/simplefin-setup-guide/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Kumbara">
+<meta property="og:title" content="SimpleFIN setup guide: connect your bank to a self-hosted budget">
+<meta property="og:description" content="Set up SimpleFIN Bridge with a self-hosted budget app: price, setup token steps, the 90-day limit, and fixes for missing accounts and late data.">
+<meta property="og:url" content="https://kumbara-demo.armanckeser.com/guides/simplefin-setup-guide/">
+<meta property="og:image" content="https://kumbara-demo.armanckeser.com/guides/img/og-simplefin-setup-guide.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="SimpleFIN setup guide, next to Kumbara&#x27;s inbox">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../guide.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How much does SimpleFIN cost?","acceptedAnswer":{"@type":"Answer","text":"SimpleFIN Bridge charges $1.50 a month or $15 a year, plus tax, for up to 25 banks and 25 apps. You pay SimpleFIN. Kumbara, Actual Budget and Firefly III are free software."}},{"@type":"Question","name":"Does SimpleFIN work outside the US and Canada?","acceptedAnswer":{"@type":"Answer","text":"SimpleFIN Bridge says only US and Canadian banks are supported today. In Europe, look at Enable Banking, which both Actual Budget and Firefly III document. Kumbara syncs through SimpleFIN only."}},{"@type":"Question","name":"Does the budget app get my bank password?","acceptedAnswer":{"@type":"Answer","text":"No. SimpleFIN's developer guide says the app never sees your bank login. You sign in to your bank on the SimpleFIN side (Actual's docs name MX as the provider behind the Bridge), and the app receives a token that you can disable at any time."}},{"@type":"Question","name":"How often do transactions update?","acceptedAnswer":{"@type":"Answer","text":"About once a day. SimpleFIN says the Bridge is meant for daily updates. Actual's docs add that the hour can change from bank to bank and from day to day. A card swipe from this morning may show up tomorrow."}},{"@type":"Question","name":"Will pending transactions show up twice?","acceptedAnswer":{"@type":"Answer","text":"Kumbara asks SimpleFIN for pending transactions and matches each posted charge to the pending charge, including restaurant charges where a tip raised the amount within a set range. If you do see a double, please open an issue on GitHub with the dates and amounts changed."}},{"@type":"Question","name":"Can I use Kumbara without SimpleFIN?","acceptedAnswer":{"@type":"Answer","text":"Yes, by adding manual accounts and typing transactions in. Kumbara has no CSV, OFX or QFX import, so a bank outside SimpleFIN means typing."}}]}</script>
+</head>
+<body>
+<nav><a href="/">Kumbara demo</a> <a href="/guides/">Guides</a> <a href="https://github.com/armanckeser/kumbara">GitHub</a></nav>
+<main>
+<h1>SimpleFIN setup guide: connect your bank to a self-hosted budget</h1>
+<p><a href="https://beta-bridge.simplefin.org/">SimpleFIN Bridge</a> is a paid service that reads your bank accounts and passes the transactions to an app you choose. This guide connects SimpleFIN to <a href="https://github.com/armanckeser/kumbara">Kumbara</a>, a free budget app made by the authors of this page. The steps on the SimpleFIN side also apply to Actual Budget and Firefly III.</p>
+<h2>Check these before you pay</h2>
+<ul>
+<li>The price is $1.50 a month or $15 a year, plus tax, for up to 25 banks and 25 apps (<a href="https://beta-bridge.simplefin.org/">SimpleFIN's price</a>).</li>
+<li>Only US and Canadian banks are supported. Search for yours on the <a href="https://beta-bridge.simplefin.org/search-institutions">supported institutions page</a>.</li>
+<li>Data arrives about once a day. If you need a purchase to appear within minutes, SimpleFIN is the wrong tool.</li></ul>
+<h2>1. Add your banks to SimpleFIN</h2>
+<ol>
+<li>Open <a href="https://beta-bridge.simplefin.org/">beta-bridge.simplefin.org</a>, choose Get started, and sign in with the link sent to your email.</li>
+<li>Subscribe, then add a connection under Financial Institutions for each bank.</li>
+<li>Wait until the accounts and balances show on your SimpleFIN account page. A bank you added a minute ago may still be loading.</li>
+<li>Under Apps, choose New Connection, give the connection a name and create a setup token. Copy the whole string. A setup token works once.</li></ol>
+<h2>2. Start Kumbara</h2>
+<p>On a Raspberry Pi or any server with Docker Compose 2.34 or newer:</p> <pre><code>echo "AUTH_PASSWORD=choose-a-password" > .env
+docker compose -f oci://ghcr.io/armanckeser/kumbara-stack:latest up -d</code></pre>
+<p>Open <code>http://&lt;your-server>:8080</code>. Keep the password line: sign-in is off by default, and without a password anyone who can reach port 8080 can read your accounts.</p>
+<h2>3. Paste the setup token</h2>
+<p>In Kumbara, open Accounts, tap Manage, then Connect. Paste the token and press Connect.</p>
+<figure><img src="../img/connect-simplefin.png" alt="Kumbara's Connect a provider dialog with a field for the SimpleFIN setup token and a backfill date" width="622" height="457">
+<figcaption>The Connect dialog, from the demo household.</figcaption></figure>
+<p>Kumbara then lists your accounts. No account syncs yet. While still in Manage, tap an account, press Enable, and set the account type (checking, credit card, investment and so on), because SimpleFIN does not send one. Enabling an account pulls the first transactions.</p>
+<h2>4. Let the daily sync run</h2>
+<p>Kumbara syncs once a day, and the Sync now button on Accounts runs one on demand. The <code>SYNC_INTERVAL_MINUTES</code> setting changes the schedule. SimpleFIN <a href="https://beta-bridge.simplefin.org/info/developers">expects 24 requests a day or fewer</a> and can disable a token that keeps going over, so leave the interval long. Each sync asks for the last 30 days, which covers a server that was switched off for a few weeks.</p>
+<figure><img src="../img/inbox.png" alt="Kumbara's inbox after a sync: one transfer to confirm and a short list of merchants waiting for a category" width="622" height="1125" loading="lazy">
+<figcaption>After a sync, merchants Kumbara does not know wait in the inbox.</figcaption></figure>
+<h2>What breaks, and what to do</h2>
+<h3>Only about 90 days of history came in</h3>
+<p>SimpleFIN limits one request to a 90-day range. The Connect dialog defaults to a start date one year back, but the first pull in Kumbara is a single request, so expect about 90 days or less. How much history exists also varies by bank. Kumbara has no button for older months yet. The <code>POST /api/sync/backfill</code> endpoint loads older history in 88-day steps, and each step counts against SimpleFIN's daily limit.</p>
+<h3>Transactions are days late or nothing new arrives</h3>
+<p>Open your SimpleFIN account page and look at that bank's balance date. If the date there is old, pressing Sync now in Kumbara cannot fetch what SimpleFIN does not have yet. If SimpleFIN is current and Kumbara is not, check that the account is enabled and press Sync now.</p>
+<h3>One bank stopped updating</h3>
+<p>Some banks drop the connection and ask you to sign in again. Fix the connection on the SimpleFIN side. Kumbara reports a sync that fails outright, but today Kumbara does not show SimpleFIN's warnings about a single bank after you first connect. A stale bank can look fine, so check the SimpleFIN page when a balance stops moving.</p>
+<h3>An account is missing</h3>
+<p>Look for the account on your SimpleFIN page first. If SimpleFIN does not list the account, report the bank to SimpleFIN from <a href="https://beta-bridge.simplefin.org/contact">your account page</a>. If SimpleFIN lists the account and Kumbara does not, you probably added the account after connecting. Kumbara looks for accounts only when you connect, so create a new setup token and connect again. Accounts you already enabled stay enabled.</p>
+<h3>The token is rejected</h3>
+<p>A setup token can be claimed once, by one app. Create a fresh token for each app and each retry, and copy the whole string.</p>
+<h3>Stock grants do not appear</h3>
+<p>Unvested shares in an employer stock plan are not in the SimpleFIN feed. Kumbara lets you enter grants and vesting dates by hand and shows what is still coming.</p>
+<h2>Questions people ask</h2>
+<h3>How much does SimpleFIN cost?</h3>
+<p>SimpleFIN Bridge charges $1.50 a month or $15 a year, plus tax, for up to 25 banks and 25 apps. You pay SimpleFIN. Kumbara, Actual Budget and Firefly III are free software.</p>
+<h3>Does SimpleFIN work outside the US and Canada?</h3>
+<p>SimpleFIN Bridge says only US and Canadian banks are supported today. In Europe, look at Enable Banking, which both Actual Budget and Firefly III document. Kumbara syncs through SimpleFIN only.</p>
+<h3>Does the budget app get my bank password?</h3>
+<p>No. SimpleFIN's developer guide says the app never sees your bank login. You sign in to your bank on the SimpleFIN side (Actual's docs name MX as the provider behind the Bridge), and the app receives a token that you can disable at any time.</p>
+<h3>How often do transactions update?</h3>
+<p>About once a day. SimpleFIN says the Bridge is meant for daily updates. Actual's docs add that the hour can change from bank to bank and from day to day. A card swipe from this morning may show up tomorrow.</p>
+<h3>Will pending transactions show up twice?</h3>
+<p>Kumbara asks SimpleFIN for pending transactions and matches each posted charge to the pending charge, including restaurant charges where a tip raised the amount within a set range. If you do see a double, please open an issue on GitHub with the dates and amounts changed.</p>
+<h3>Can I use Kumbara without SimpleFIN?</h3>
+<p>Yes, by adding manual accounts and typing transactions in. Kumbara has no CSV, OFX or QFX import, so a bank outside SimpleFIN means typing.</p>
+<h2>Try Kumbara</h2>
+<p>The <a href="/">live demo</a> has a made-up household and runs in your browser. The code and install steps are in the <a href="https://github.com/armanckeser/kumbara">Kumbara repository on GitHub</a>. </p>
+<ul>
+<li><a href="../actual-budget-vs-firefly-iii/">Actual Budget vs Firefly III vs Kumbara</a></li>
+<li><a href="../self-hosted-ynab-alternative/">A self-hosted YNAB alternative</a></li></ul>
+</main>
+<footer>Kumbara is free software (AGPL-3.0). <a href="https://github.com/armanckeser/kumbara">Source on GitHub</a>. <a href="https://armanckeser.com/privacy#demos">Privacy</a>.</footer>
+</body>
+</html>

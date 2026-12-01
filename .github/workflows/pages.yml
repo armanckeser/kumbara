@@ -52,6 +52,8 @@ jobs:
       # Pages has no SPA fallback; serving index.html as the 404 page gives deep
       # links like /budget a route to land on.
       - run: cp dist/index.html dist/404.html
+      # The search guides and sitemap are plain HTML beside the app (app/demo-public), shipped only with the demo.
+      - run: cp -R demo-public/. dist/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: app/dist

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A self-hosted YNAB alternative</title>
+<meta name="description" content="Drop the YNAB subscription: Actual Budget for envelopes and YNAB import, or Kumbara for less sorting. What you gain, lose and pay with each.">
+<link rel="canonical" href="https://kumbara-demo.armanckeser.com/guides/self-hosted-ynab-alternative/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Kumbara">
+<meta property="og:title" content="A self-hosted YNAB alternative">
+<meta property="og:description" content="Drop the YNAB subscription: Actual Budget for envelopes and YNAB import, or Kumbara for less sorting. What you gain, lose and pay with each.">
+<meta property="og:url" content="https://kumbara-demo.armanckeser.com/guides/self-hosted-ynab-alternative/">
+<meta property="og:image" content="https://kumbara-demo.armanckeser.com/guides/img/og-self-hosted-ynab-alternative.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A self-hosted YNAB alternative, next to a Kumbara budget screen">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../guide.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is there a free YNAB alternative?","acceptedAnswer":{"@type":"Answer","text":"Actual Budget, Firefly III and Kumbara are free, open-source software. You still need a computer to run them, and automatic bank sync in the US and Canada costs $15 a year through SimpleFIN. Firefly III can also use Sophtron, which is free for personal use."}},{"@type":"Question","name":"Can I import my YNAB budget?","acceptedAnswer":{"@type":"Answer","text":"Into Actual Budget, yes: Actual's docs cover both YNAB 4 and the current YNAB. Into Kumbara, no. Kumbara has no file import of any kind."}},{"@type":"Question","name":"Does self-hosted software connect to my bank?","acceptedAnswer":{"@type":"Answer","text":"Yes, through a bank data service. SimpleFIN covers US and Canadian banks and works with all three apps. Actual and Firefly III also support Enable Banking for Europe."}},{"@type":"Question","name":"Do I need my own server?","acceptedAnswer":{"@type":"Answer","text":"Not for Actual, which has desktop apps that keep the budget on your computer; you need a server to sync devices or banks. Kumbara needs a machine with Docker that stays on, such as a Raspberry Pi."}},{"@type":"Question","name":"Can I use these on my phone?","acceptedAnswer":{"@type":"Answer","text":"Actual and Kumbara install from the browser as web apps. Actual also has an iOS app in beta. Reaching your server away from home takes a VPN or a reverse proxy that you set up."}},{"@type":"Question","name":"How are credit cards handled without YNAB's payment categories?","acceptedAnswer":{"@type":"Answer","text":"Actual treats a card as an account with a negative balance, and a payment is a transfer with no category. Kumbara pairs the payment from checking with the card as a transfer, which you confirm in the inbox, so the same purchase is not counted twice."}}]}</script>
+</head>
+<body>
+<nav><a href="/">Kumbara demo</a> <a href="/guides/">Guides</a> <a href="https://github.com/armanckeser/kumbara">GitHub</a></nav>
+<main>
+<h1>A self-hosted YNAB alternative</h1>
+<p>If you want to keep envelope budgeting, use <a href="https://github.com/actualbudget/actual">Actual Budget</a>. Actual is free, open source and imports your YNAB budget. <a href="https://github.com/armanckeser/kumbara">Kumbara</a>, whose project wrote this page, suits a different person: someone who wants a monthly Needs, Wants and Savings budget and less time assigning and sorting.</p>
+<h2>What you pay</h2>
+<p>YNAB costs $14.99 a month or $109 a year, plus tax (<a href="https://www.ynab.com/pricing">YNAB pricing</a>, checked November 2026). A self-hosted app has no subscription. You provide the computer and the backups, and Actual and Kumbara sync US and Canadian banks through <a href="../simplefin-setup-guide/">SimpleFIN</a> for $15 a year.</p>
+<h2>Envelope budgeting: Actual Budget</h2>
+<p>Actual works the way a YNAB user expects. Money you have goes into categories, and leftovers roll into the next month. To move over:</p>
+<ol>
+<li>Export your YNAB budget as a JSON file. Actual's <a href="https://actualbudget.org/docs/migration/nynab">migration guide</a> lists the ways to do that.</li>
+<li>In Actual, switch file, choose Import file, then nYNAB, and pick the JSON file.</li>
+<li>Check your credit cards. YNAB's Credit Card Payment categories do not exist in Actual, and the guide explains how to handle card debt and any money left in To Budget.</li></ol>
+<h2>A lighter budget: Kumbara</h2>
+<p>Kumbara splits the month into Needs, Wants and Savings. You can set a target on a category, and Needs and Wants show what is left per day. Known merchants are filed on their own after a bank sync, and a new merchant is one question that covers all of that merchant's charges.</p>
+<figure><img src="../img/budget.png" alt="Kumbara's monthly budget: expected income, then Needs with the amount left, a per-day figure and categories against their targets" width="622" height="1215" loading="lazy">
+<figcaption>The budget screen with the demo household's made-up numbers.</figcaption></figure>
+<h3>What you give up coming from YNAB</h3>
+<ul>
+<li>No envelopes. Unspent money does not roll over to the next month.</li>
+<li>No YNAB import, and no CSV or OFX import.</li>
+<li>One currency, and bank sync only through SimpleFIN.</li>
+<li>No hosted version. You run Docker yourself.</li>
+<li>A young project: the first public code is from September 2026.</li></ul>
+<h3>Moving over without an import</h3>
+<ol>
+<li>Before your subscription ends, <a href="https://support.ynab.com/en_us/how-to-export-plan-data-Sy_CouWA9">export your plan from YNAB</a> in the web app. You get CSV or TSV files with your categories and transaction history. Keep them as your archive.</li>
+<li>Install Kumbara and follow the <a href="../simplefin-setup-guide/">SimpleFIN setup guide</a>. The first pull brings in about 90 days at most.</li>
+<li>Set up your categories under Needs, Wants and Savings, and add targets where you want a limit.</li>
+<li>Run both for a few weeks and compare the month before you cancel.</li></ol>
+<h2>What about Firefly III?</h2>
+<p><a href="https://github.com/firefly-iii/firefly-iii">Firefly III</a> is a self-hosted money manager with double-entry books and support for any currency. The Firefly III docs argue against zero-based budgeting, so a YNAB user should expect a different habit. The <a href="../actual-budget-vs-firefly-iii/">three-way comparison</a> has the details.</p>
+<h2>Questions people ask</h2>
+<h3>Is there a free YNAB alternative?</h3>
+<p>Actual Budget, Firefly III and Kumbara are free, open-source software. You still need a computer to run them, and automatic bank sync in the US and Canada costs $15 a year through SimpleFIN. Firefly III can also use Sophtron, which is free for personal use.</p>
+<h3>Can I import my YNAB budget?</h3>
+<p>Into Actual Budget, yes: Actual's docs cover both YNAB 4 and the current YNAB. Into Kumbara, no. Kumbara has no file import of any kind.</p>
+<h3>Does self-hosted software connect to my bank?</h3>
+<p>Yes, through a bank data service. SimpleFIN covers US and Canadian banks and works with all three apps. Actual and Firefly III also support Enable Banking for Europe.</p>
+<h3>Do I need my own server?</h3>
+<p>Not for Actual, which has desktop apps that keep the budget on your computer; you need a server to sync devices or banks. Kumbara needs a machine with Docker that stays on, such as a Raspberry Pi.</p>
+<h3>Can I use these on my phone?</h3>
+<p>Actual and Kumbara install from the browser as web apps. Actual also has an iOS app in beta. Reaching your server away from home takes a VPN or a reverse proxy that you set up.</p>
+<h3>How are credit cards handled without YNAB's payment categories?</h3>
+<p>Actual treats a card as an account with a negative balance, and a payment is a transfer with no category. Kumbara pairs the payment from checking with the card as a transfer, which you confirm in the inbox, so the same purchase is not counted twice.</p>
+<h2>Try Kumbara</h2>
+<p>The <a href="/">live demo</a> has a made-up household and runs in your browser. The code and install steps are in the <a href="https://github.com/armanckeser/kumbara">Kumbara repository on GitHub</a>. </p>
+<ul>
+<li><a href="../simplefin-setup-guide/">SimpleFIN setup guide</a></li>
+<li><a href="../actual-budget-vs-firefly-iii/">Actual Budget vs Firefly III vs Kumbara</a></li></ul>
+</main>
+<footer>Kumbara is free software (AGPL-3.0). <a href="https://github.com/armanckeser/kumbara">Source on GitHub</a>. <a href="https://armanckeser.com/privacy#demos">Privacy</a>.</footer>
+</body>
+</html>

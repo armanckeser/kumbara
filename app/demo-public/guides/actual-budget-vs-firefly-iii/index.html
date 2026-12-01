@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Actual Budget vs Firefly III vs Kumbara</title>
+<meta name="description" content="Three self-hosted budget apps compared on budget method, bank sync, imports, currencies and phones, with sources, and who should pick which.">
+<link rel="canonical" href="https://kumbara-demo.armanckeser.com/guides/actual-budget-vs-firefly-iii/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Kumbara">
+<meta property="og:title" content="Actual Budget vs Firefly III vs Kumbara">
+<meta property="og:description" content="Three self-hosted budget apps compared on budget method, bank sync, imports, currencies and phones, with sources, and who should pick which.">
+<meta property="og:url" content="https://kumbara-demo.armanckeser.com/guides/actual-budget-vs-firefly-iii/">
+<meta property="og:image" content="https://kumbara-demo.armanckeser.com/guides/img/og-actual-budget-vs-firefly-iii.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Actual Budget vs Firefly III vs Kumbara, next to a Kumbara budget screen">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../guide.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Which one is easiest to set up?","acceptedAnswer":{"@type":"Answer","text":"Actual. One Docker container runs the server, and the desktop apps work with no server at all. Firefly III needs the app and a database, and bank or file imports add the Data Importer. Kumbara is one Compose command that starts three containers, and there is also an all-in-one image."}},{"@type":"Question","name":"Which is best for envelope or zero-based budgeting?","acceptedAnswer":{"@type":"Answer","text":"Actual. Firefly III's author argues against zero-based budgeting in the docs, and Kumbara does not do envelopes or rollover."}},{"@type":"Question","name":"Which one tracks investments?","acceptedAnswer":{"@type":"Answer","text":"None of the three replaces a portfolio tracker. Actual keeps investment accounts off budget and tracks their balances. Firefly III's docs suggest Portfolio Performance for stocks and portfolios. Kumbara shows the holdings SimpleFIN reports and the vesting schedule of stock grants you enter."}},{"@type":"Question","name":"Which works with European banks?","acceptedAnswer":{"@type":"Answer","text":"Actual or Firefly III, through Enable Banking. Kumbara syncs through SimpleFIN, which covers US and Canadian banks."}},{"@type":"Question","name":"Can a couple or a family share one?","acceptedAnswer":{"@type":"Answer","text":"Actual and Kumbara can be shared today. Actual shares files between users when you set up an OpenID provider. Kumbara is one household per install, and everyone who signs in sees everything. Firefly III gives each user separate books, and the docs say shared books are still being built."}},{"@type":"Question","name":"Can I try two at once with the same bank sync?","acceptedAnswer":{"@type":"Answer","text":"Yes. One SimpleFIN subscription allows up to 25 apps. Create a separate setup token for each app and run them side by side for a month."}}]}</script>
+</head>
+<body>
+<nav><a href="/">Kumbara demo</a> <a href="/guides/">Guides</a> <a href="https://github.com/armanckeser/kumbara">GitHub</a></nav>
+<main>
+<h1>Actual Budget vs Firefly III vs Kumbara</h1>
+<p>Pick <a href="https://github.com/actualbudget/actual">Actual Budget</a> if you want to give every dollar a job, or you are coming from YNAB. Pick <a href="https://github.com/firefly-iii/firefly-iii">Firefly III</a> if you want double-entry books, several currencies and a REST API. Pick <a href="https://github.com/armanckeser/kumbara">Kumbara</a> if you bank in the US, want less sorting, and accept a young project. Canadian banks sync, but Kumbara shows every amount in US dollars.</p>
+<p>The Kumbara project wrote this page, so weigh the page with that in mind. The facts were checked on November 30, 2026 against each project's repository and docs (Actual 26.11.0, Firefly III 6.7.14, Kumbara 0.30.0).</p>
+<h2>Feature table</h2>
+<div class="table-scroll">
+<table>
+<thead>
+<tr><th></th><th>Actual Budget</th><th>Firefly III</th><th>Kumbara</th></tr></thead>
+<tbody>
+<tr><th scope="row">License</th><td>MIT</td><td>AGPL-3.0</td><td>AGPL-3.0</td></tr>
+<tr><th scope="row">GitHub stars, November 2026</th><td>About 30,000</td><td>About 25,000</td><td>Fewer than 10</td></tr>
+<tr><th scope="row">Budget method</th><td>Envelopes by default, with an optional tracking budget</td><td>An amount per budget per period, plus piggy banks for goals</td><td>Needs, Wants and Savings, with targets per category</td></tr>
+<tr><th scope="row">Bank sync</th><td>SimpleFIN, Enable Banking, Akahu, Pluggy.ai; GoCardless for existing accounts</td><td>Through the separate Data Importer: SimpleFIN, Sophtron, Enable Banking, Lunch Flow; GoCardless for existing accounts</td><td>SimpleFIN</td></tr>
+<tr><th scope="row">Scheduled sync</th><td>Built in, off by default, runs while Actual is open</td><td>A cron job that runs the Data Importer</td><td>Built in, once a day by default</td></tr>
+<tr><th scope="row">File import</th><td>CSV, QIF, OFX, QFX, CAMT</td><td>CSV, CAMT.053</td><td>None</td></tr>
+<tr><th scope="row">YNAB import</th><td>YNAB 4 and the current YNAB</td><td>Through CSV</td><td>None</td></tr>
+<tr><th scope="row">Currencies</th><td>No native multi-currency support</td><td>Any currency</td><td>One (US dollars)</td></tr>
+<tr><th scope="row">Phone</th><td>Installable web app; official iOS app in beta</td><td>Web, plus community apps such as Waterfly III on Android</td><td>Installable web app</td></tr>
+<tr><th scope="row">For scripts and AI</th><td>JavaScript API package; community MCP servers</td><td>REST API; community MCP servers</td><td>HTTP API and a built-in read-only MCP server</td></tr></tbody></table></div>
+<p>Sources: Actual's docs on <a href="https://actualbudget.org/docs/advanced/bank-sync">bank sync</a>, <a href="https://actualbudget.org/docs/transactions/importing">file import</a>, <a href="https://actualbudget.org/docs/migration/">migration</a>, <a href="https://actualbudget.org/docs/budgeting/multi-currency">currencies</a> and the <a href="https://actualbudget.org/docs/faq">FAQ</a>. Firefly III's docs on the <a href="https://docs.firefly-iii.org/explanation/data-importer/introduction/">Data Importer</a>, <a href="https://github.com/firefly-iii/docs/blob/main/docs/docs/how-to/data-importer/import/third-party-providers.md">bank providers</a>, <a href="https://docs.firefly-iii.org/explanation/financial-concepts/budgets/">budgets</a> and <a href="https://docs.firefly-iii.org/references/firefly-iii/third-parties/apps/">third-party apps</a>. Kumbara's <a href="https://github.com/armanckeser/kumbara#readme">README</a> and code.</p>
+<h2>Where Actual Budget wins</h2>
+<p>Actual is the closest of the three to YNAB. You assign the money you have to categories, and what you do not spend carries into next month. Actual <a href="https://actualbudget.org/docs/migration/nynab">imports a YNAB budget</a>, works on your device without a server, and offers optional end-to-end encryption for budget data. You can rearrange the reports dashboard and add your own reports.</p>
+<p>The costs: no native multi-currency support yet, and <a href="https://actualbudget.org/docs/advanced/bank-sync/simplefin">SimpleFIN imports</a> reach back 90 days at most.</p>
+<h2>Where Firefly III wins</h2>
+<p>Firefly III keeps double-entry books, so every transaction moves money from one account to another. Firefly III handles any currency, loans and mortgages, recurring transactions and detailed rules, and the REST API covers almost all of the app. The Firefly III FAQ says AI features will not be added, and the contributing guide bans AI-written code.</p>
+<p>The costs are more parts and more to learn. Bank and file imports go through a second app with a separate install and upgrade path. Firefly III does not support YNAB-style envelopes, and the <a href="https://docs.firefly-iii.org/explanation/firefly-iii/background/zero-based-budgeting/">author's essay</a> argues against the method.</p>
+<h2>Where Kumbara wins</h2>
+<p>Kumbara is built around an inbox. After a sync, merchants Kumbara knows are filed, and each new merchant is one question that covers all of that merchant's charges. Transfers between your own accounts are paired so they do not count as spending. The budget shows what is left per day for Needs and Wants. Kumbara also tracks stock grants, splits a paycheck from gross to net, and finds subscriptions in your transactions.</p>
+<p>Kumbara is young. Kumbara's first public code is from September 2026, few people run Kumbara yet, and the code was written with AI coding agents (a test suite runs in CI). There is no file import, no YNAB import, no data export screen, one currency and no bank sync outside SimpleFIN. If you want a project that many people have run for years, pick one of the other two.</p>
+<h2>Who should pick which</h2>
+<ul>
+<li>Leaving YNAB and want the same method: Actual.</li>
+<li>Holding more than one currency: Firefly III. Living in Europe with one currency: Actual or Firefly III.</li>
+<li>Want double-entry accounting or heavy automation through a REST API: Firefly III.</li>
+<li>Banking in the US, paid partly in stock, and tired of sorting each charge: Kumbara.</li>
+<li>Not sure: try the demos. Kumbara's is linked below, and Firefly III runs one at <a href="https://demo.firefly-iii.org/">demo.firefly-iii.org</a>.</li></ul>
+<h2>Questions people ask</h2>
+<h3>Which one is easiest to set up?</h3>
+<p>Actual. One Docker container runs the server, and the desktop apps work with no server at all. Firefly III needs the app and a database, and bank or file imports add the Data Importer. Kumbara is one Compose command that starts three containers, and there is also an all-in-one image.</p>
+<h3>Which is best for envelope or zero-based budgeting?</h3>
+<p>Actual. Firefly III's author argues against zero-based budgeting in the docs, and Kumbara does not do envelopes or rollover.</p>
+<h3>Which one tracks investments?</h3>
+<p>None of the three replaces a portfolio tracker. Actual keeps investment accounts off budget and tracks their balances. Firefly III's docs suggest Portfolio Performance for stocks and portfolios. Kumbara shows the holdings SimpleFIN reports and the vesting schedule of stock grants you enter.</p>
+<h3>Which works with European banks?</h3>
+<p>Actual or Firefly III, through Enable Banking. Kumbara syncs through SimpleFIN, which covers US and Canadian banks.</p>
+<h3>Can a couple or a family share one?</h3>
+<p>Actual and Kumbara can be shared today. Actual shares files between users when you set up an OpenID provider. Kumbara is one household per install, and everyone who signs in sees everything. Firefly III gives each user separate books, and the docs say shared books are still being built.</p>
+<h3>Can I try two at once with the same bank sync?</h3>
+<p>Yes. One SimpleFIN subscription allows up to 25 apps. Create a separate setup token for each app and run them side by side for a month.</p>
+<h2>Try Kumbara</h2>
+<p>The <a href="/">live demo</a> has a made-up household and runs in your browser. The code and install steps are in the <a href="https://github.com/armanckeser/kumbara">Kumbara repository on GitHub</a>. </p>
+<ul>
+<li><a href="../simplefin-setup-guide/">SimpleFIN setup guide</a></li>
+<li><a href="../self-hosted-ynab-alternative/">A self-hosted YNAB alternative</a></li></ul>
+</main>
+<footer>Kumbara is free software (AGPL-3.0). <a href="https://github.com/armanckeser/kumbara">Source on GitHub</a>. <a href="https://armanckeser.com/privacy#demos">Privacy</a>.</footer>
+</body>
+</html>
