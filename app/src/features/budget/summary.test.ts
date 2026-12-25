@@ -16,6 +16,7 @@ import {
   savingsBreakdown,
   totalSpent,
   type BudgetSummary,
+  leftToSpend,
 } from "./summary";
 
 // A single spend-bucket line with everything neutral except its `actual` — the field totalSpent and
@@ -82,24 +83,24 @@ const summaryWithSpend = (fields: {
 describe("daysRemainingInMonth", () => {
   it("counts today..last-day inclusive within the current month", () => {
     // June has 30 days; on the 22nd, days remaining (incl. today) = 30 - 22 + 1 = 9.
-    expect(daysRemainingInMonth("2024-06", new Date(Date.UTC(2024, 5, 22)))).toBe(9);
+    expect(daysRemainingInMonth("2024-06", new Date(2024, 5, 22))).toBe(9);
   });
 
   it("returns 1 on the last day of the month (today still counts)", () => {
-    expect(daysRemainingInMonth("2024-06", new Date(Date.UTC(2024, 5, 30)))).toBe(1);
+    expect(daysRemainingInMonth("2024-06", new Date(2024, 5, 30))).toBe(1);
   });
 
   it("returns 0 for a month already in the past", () => {
     // Negative case: a finished month has no runway left to pace against.
-    expect(daysRemainingInMonth("2024-06", new Date(Date.UTC(2024, 6, 1)))).toBe(0);
+    expect(daysRemainingInMonth("2024-06", new Date(2024, 6, 1))).toBe(0);
   });
 
   it("returns the whole month for a future month", () => {
-    expect(daysRemainingInMonth("2024-06", new Date(Date.UTC(2024, 4, 15)))).toBe(30);
+    expect(daysRemainingInMonth("2024-06", new Date(2024, 4, 15))).toBe(30);
   });
 
   it("handles February length correctly (28 in 2023)", () => {
-    expect(daysRemainingInMonth("2023-02", new Date(Date.UTC(2023, 1, 20)))).toBe(9);
+    expect(daysRemainingInMonth("2023-02", new Date(2023, 1, 20))).toBe(9);
   });
 });
 
@@ -401,5 +402,63 @@ describe("savingsBreakdown (the income partition behind the '$X saved' number)",
     );
     expect(breakdown.saved).toBe(-500);
     expect(breakdown.totalSaved).toBe(-500);
+  });
+});
+
+describe("leftToSpend", () => {
+  const line = (bucket: "needs" | "wants" | "savings", variableTarget: string, remaining: string, overPace: boolean) => ({
+    bucket,
+    actual: "0.00",
+    basis: null,
+    percent: null,
+    target: null,
+    budgetedFromCategories: variableTarget,
+    variableTarget,
+    fixedTarget: "0.00",
+    remaining,
+    pace: null,
+    overPace,
+  });
+  const category = (bucket: "needs" | "wants" | "savings", predictability: "fixed" | "variable", actual: string) => ({
+    category_id: `${bucket}-${predictability}`,
+    name: bucket,
+    icon: null,
+    bucket,
+    predictability,
+    actualSource: "derived" as const,
+    actual,
+    target: null,
+    remaining: null,
+    signal: "on_track" as const,
+  });
+  const summary = (buckets: BudgetSummary["buckets"], categories: BudgetSummary["categories"]): BudgetSummary => ({
+    ...summaryWithSpend({ income: "0.00", needs: "0.00", wants: "0.00", savings: "0.00" }),
+    buckets,
+    categories,
+  });
+
+  it("adds Needs and Wants flexible spend, leaving out bills and Savings", () => {
+    const result = leftToSpend(
+      summary(
+        [line("needs", "3000.00", "-2400.00", false), line("wants", "2000.00", "-1500.00", false), line("savings", "900.00", "-900.00", false)],
+        [category("needs", "variable", "600.00"), category("needs", "fixed", "1800.00"), category("wants", "variable", "500.00")],
+      ),
+      "2026-06",
+      10,
+    );
+    expect(result).toEqual({ target: 5000, spent: 1100, left: 3900, status: "on_track" });
+  });
+
+  it("reports the worst pace of the two", () => {
+    const result = leftToSpend(
+      summary([line("needs", "1000.00", "-500.00", false), line("wants", "1000.00", "200.00", true)], []),
+      "2026-06",
+      10,
+    );
+    expect(result?.status).toBe("over");
+  });
+
+  it("has nothing to say when no budget is set", () => {
+    expect(leftToSpend(summary([line("needs", "0.00", "0.00", false)], []), "2026-06", 10)).toBeNull();
   });
 });

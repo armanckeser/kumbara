@@ -64,6 +64,9 @@ const NOT_A_CITY = new Set([
   "RECURRING", "BILL", "CARD", "CRD", "EPAYMENT", "INST", "SALE", "VISA", "INC", "LLC", "CORP", "THE",
 ]);
 
+/** Hotels and car rentals print their details after the place ("VAIL CO PHONE NUMBER: …"). */
+const withoutDetails = (descriptionRaw: string): string => descriptionRaw.replace(/\s+PHONE NUMBER:.*$/i, "").trimEnd();
+
 const titleCase = (word: string): string => word.charAt(0) + word.slice(1).toLowerCase();
 
 /**
@@ -73,7 +76,7 @@ const titleCase = (word: string): string => word.charAt(0) + word.slice(1).toLow
  * banking jargon, or a two-letter code that is no state, yields null — never a guess.
  */
 export const placeOf = (descriptionRaw: string, payee: string): Place | null => {
-  const tokens = descriptionRaw
+  const tokens = withoutDetails(descriptionRaw)
     .toUpperCase()
     .replace(/[^A-Z0-9*#&' -]/g, " ")
     .split(/\s+/)
@@ -122,19 +125,27 @@ const placeKey = (place: Place): string => `${place.city}, ${place.state}`;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const dayNumber = (day: string): number => Math.round(Date.parse(day.slice(0, 10)) / DAY_MS);
 
+/** How long a place must keep showing up to be regular: a trip over a month's end is in two months too. */
+const REGULAR_SPAN_DAYS = 14;
+
 /** The places the household is regularly at: seen in at least `minMonths` distinct calendar months. Home,
  *  work, and an online merchant's head-office city (charged every month) all land here, so none of them
  *  ever reads as a trip. */
 export const regularPlacesOf = (charges: ReadonlyArray<PlacedCharge>, minMonths = 2): ReadonlySet<string> => {
-  const months = new Map<string, Set<string>>();
+  const days = new Map<string, Set<string>>();
   for (const charge of charges) {
     if (charge.place === null) continue;
     const key = placeKey(charge.place);
-    const seen = months.get(key) ?? new Set<string>();
-    seen.add(charge.day.slice(0, 7));
-    months.set(key, seen);
+    const seen = days.get(key) ?? new Set<string>();
+    seen.add(charge.day.slice(0, 10));
+    days.set(key, seen);
   }
-  return new Set(Array.from(months).filter(([, seen]) => seen.size >= minMonths).map(([key]) => key));
+  const isRegular = (seen: ReadonlySet<string>): boolean => {
+    const ordered = Array.from(seen).sort();
+    const months = new Set(ordered.map((day) => day.slice(0, 7)));
+    return months.size >= minMonths && dayNumber(ordered[ordered.length - 1]) - dayNumber(ordered[0]) > REGULAR_SPAN_DAYS;
+  };
+  return new Set(Array.from(days).filter(([, seen]) => isRegular(seen)).map(([key]) => key));
 };
 
 /** How far apart two charges in one city can be and still be the same trip. */
@@ -163,6 +174,73 @@ export const tripOf = (
       Math.abs(dayNumber(other.day) - day) <= TRIP_WINDOW_DAYS,
   );
   return companion ? key : null;
+};
+
+/** Some cards print the merchant in exactly 20 characters and glue the city on: "TST* THE LITTLE DINEVAIL CO". */
+const MERCHANT_WIDTH = 20;
+
+/** The place after a fixed-width merchant, if the descriptor reads that way. Only a candidate: see placesOf. */
+const gluedPlaceOf = (descriptionRaw: string): Place | null => {
+  const raw = withoutDetails(descriptionRaw).toUpperCase();
+  const match = /^([A-Z][A-Z'-]*(?: [A-Z][A-Z'-]*){0,2}) +([A-Z]{2})$/.exec(raw.slice(MERCHANT_WIDTH));
+  if (match === null || raw[MERCHANT_WIDTH - 1] === " ") return null;
+  const words = match[1].split(" ");
+  if (match[1].length < 4 || !US_STATES.has(match[2]) || words.some((word) => NOT_A_CITY.has(word))) return null;
+  return { city: words.map(titleCase).join(" "), state: match[2] };
+};
+
+/**
+ * Each charge's place, read with the rest of the ledger as a dictionary. "DINEVAIL CO" alone could be a town;
+ * next to other merchants in Vail it is a cut-off "DINE" and "VAIL". So the glued reading wins when at least
+ * two merchants name that city, and no fewer than name the plain reading.
+ */
+export const placesOf = (charges: ReadonlyArray<{ readonly description_raw: string; readonly payee: string }>): ReadonlyArray<Place | null> => {
+  const read = charges.map(({ description_raw, payee }) => ({ payee, plain: placeOf(description_raw, payee), glued: gluedPlaceOf(description_raw) }));
+  const merchants = new Map<string, Set<string>>();
+  for (const { payee, plain, glued } of read) {
+    for (const place of [plain, glued]) {
+      if (place === null) continue;
+      const seen = merchants.get(placeKey(place)) ?? new Set<string>();
+      seen.add(payee.toUpperCase());
+      merchants.set(placeKey(place), seen);
+    }
+  }
+  const support = (place: Place | null): number => (place === null ? 0 : (merchants.get(placeKey(place))?.size ?? 0));
+  return read.map(({ plain, glued }) => (support(glued) >= 2 && support(glued) >= support(plain) ? glued : plain));
+};
+
+/** A charge as the ledger holds it, before its place is read off the descriptor. */
+export interface LedgerCharge {
+  readonly id: string;
+  readonly payee: string;
+  readonly description_raw: string;
+  readonly day: string;
+}
+
+/**
+ * Every charge that was on a trip, as id -> "City, ST". The ledger is judged a year at a time, counting back
+ * from `today`, because tripOf asks what was regular THAT year: two holidays in one town, years apart, don't
+ * make it a regular place. The latest year is the one the inbox judges, so both pages agree.
+ */
+export const tripsOf = (charges: ReadonlyArray<LedgerCharge>, today: string): Record<string, string> => {
+  const years = new Map<number, Array<PlacedCharge & { readonly id: string }>>();
+  const places = placesOf(charges);
+  charges.forEach(({ id, payee, day }, index) => {
+    const year = Math.max(0, Math.floor((dayNumber(today) - dayNumber(day)) / 365));
+    const charge = { id, payee, day, place: places[index] };
+    const seen = years.get(year);
+    if (seen === undefined) years.set(year, [charge]);
+    else seen.push(charge);
+  });
+  const trips: Record<string, string> = {};
+  for (const year of years.values()) {
+    const regular = regularPlacesOf(year);
+    for (const charge of year) {
+      const trip = tripOf(charge, year, regular);
+      if (trip !== null) trips[charge.id] = trip;
+    }
+  }
+  return trips;
 };
 
 /** Ordered: the first kind whose words appear wins, so "UBER EATS" is dining before "UBER" is transit, and

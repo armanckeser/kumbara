@@ -54,7 +54,7 @@ export function StockGrantsSection({ accounts }: { accounts: ReadonlyArray<Pick<
   const accountName = new Map(accounts.map((account) => [account.id, account.name]));
 
   return (
-    <div className="mt-4 rounded-lg border border-border bg-surface-raised/40 p-4">
+    <div className="mt-4 rounded-2xl bg-surface-raised p-4">
       <div className="mb-3 flex items-start justify-between gap-2">
         <div>
           <h3 className="text-sm font-medium text-text-primary">Stock grants</h3>
@@ -98,7 +98,7 @@ export function StockGrantsSection({ accounts }: { accounts: ReadonlyArray<Pick<
                       </p>
                     )}
                     {position.unrecordedVestedCount > 0 && (
-                      <p className="mt-1 text-xs text-amber-400">
+                      <p className="mt-1 text-xs text-warning">
                         {position.unrecordedVestedCount} past vest{position.unrecordedVestedCount === 1 ? "" : "s"} to record
                       </p>
                     )}

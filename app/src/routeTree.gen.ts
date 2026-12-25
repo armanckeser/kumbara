@@ -9,17 +9,26 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TrendsRouteImport } from './routes/trends'
 import { Route as TransactionsRouteImport } from './routes/transactions'
 import { Route as SubscriptionsRouteImport } from './routes/subscriptions'
+import { Route as StoriesRouteImport } from './routes/stories'
+import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as RulesRouteImport } from './routes/rules'
 import { Route as MerchantsRouteImport } from './routes/merchants'
 import { Route as InvestmentsRouteImport } from './routes/investments'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as HoldingsRouteImport } from './routes/holdings'
 import { Route as BudgetRouteImport } from './routes/budget'
+import { Route as BillsRouteImport } from './routes/bills'
 import { Route as AccountsRouteImport } from './routes/accounts'
 import { Route as IndexRouteImport } from './routes/index'
 
+const TrendsRoute = TrendsRouteImport.update({
+  id: '/trends',
+  path: '/trends',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TransactionsRoute = TransactionsRouteImport.update({
   id: '/transactions',
   path: '/transactions',
@@ -28,6 +37,16 @@ const TransactionsRoute = TransactionsRouteImport.update({
 const SubscriptionsRoute = SubscriptionsRouteImport.update({
   id: '/subscriptions',
   path: '/subscriptions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StoriesRoute = StoriesRouteImport.update({
+  id: '/stories',
+  path: '/stories',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RulesRoute = RulesRouteImport.update({
@@ -60,6 +79,11 @@ const BudgetRoute = BudgetRouteImport.update({
   path: '/budget',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BillsRoute = BillsRouteImport.update({
+  id: '/bills',
+  path: '/bills',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AccountsRoute = AccountsRouteImport.update({
   id: '/accounts',
   path: '/accounts',
@@ -74,94 +98,129 @@ const IndexRoute = IndexRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/accounts': typeof AccountsRoute
+  '/bills': typeof BillsRoute
   '/budget': typeof BudgetRoute
   '/holdings': typeof HoldingsRoute
   '/inbox': typeof InboxRoute
   '/investments': typeof InvestmentsRoute
   '/merchants': typeof MerchantsRoute
   '/rules': typeof RulesRoute
+  '/settings': typeof SettingsRoute
+  '/stories': typeof StoriesRoute
   '/subscriptions': typeof SubscriptionsRoute
   '/transactions': typeof TransactionsRoute
+  '/trends': typeof TrendsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/accounts': typeof AccountsRoute
+  '/bills': typeof BillsRoute
   '/budget': typeof BudgetRoute
   '/holdings': typeof HoldingsRoute
   '/inbox': typeof InboxRoute
   '/investments': typeof InvestmentsRoute
   '/merchants': typeof MerchantsRoute
   '/rules': typeof RulesRoute
+  '/settings': typeof SettingsRoute
+  '/stories': typeof StoriesRoute
   '/subscriptions': typeof SubscriptionsRoute
   '/transactions': typeof TransactionsRoute
+  '/trends': typeof TrendsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/accounts': typeof AccountsRoute
+  '/bills': typeof BillsRoute
   '/budget': typeof BudgetRoute
   '/holdings': typeof HoldingsRoute
   '/inbox': typeof InboxRoute
   '/investments': typeof InvestmentsRoute
   '/merchants': typeof MerchantsRoute
   '/rules': typeof RulesRoute
+  '/settings': typeof SettingsRoute
+  '/stories': typeof StoriesRoute
   '/subscriptions': typeof SubscriptionsRoute
   '/transactions': typeof TransactionsRoute
+  '/trends': typeof TrendsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/accounts'
+    | '/bills'
     | '/budget'
     | '/holdings'
     | '/inbox'
     | '/investments'
     | '/merchants'
     | '/rules'
+    | '/settings'
+    | '/stories'
     | '/subscriptions'
     | '/transactions'
+    | '/trends'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/accounts'
+    | '/bills'
     | '/budget'
     | '/holdings'
     | '/inbox'
     | '/investments'
     | '/merchants'
     | '/rules'
+    | '/settings'
+    | '/stories'
     | '/subscriptions'
     | '/transactions'
+    | '/trends'
   id:
     | '__root__'
     | '/'
     | '/accounts'
+    | '/bills'
     | '/budget'
     | '/holdings'
     | '/inbox'
     | '/investments'
     | '/merchants'
     | '/rules'
+    | '/settings'
+    | '/stories'
     | '/subscriptions'
     | '/transactions'
+    | '/trends'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountsRoute: typeof AccountsRoute
+  BillsRoute: typeof BillsRoute
   BudgetRoute: typeof BudgetRoute
   HoldingsRoute: typeof HoldingsRoute
   InboxRoute: typeof InboxRoute
   InvestmentsRoute: typeof InvestmentsRoute
   MerchantsRoute: typeof MerchantsRoute
   RulesRoute: typeof RulesRoute
+  SettingsRoute: typeof SettingsRoute
+  StoriesRoute: typeof StoriesRoute
   SubscriptionsRoute: typeof SubscriptionsRoute
   TransactionsRoute: typeof TransactionsRoute
+  TrendsRoute: typeof TrendsRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/trends': {
+      id: '/trends'
+      path: '/trends'
+      fullPath: '/trends'
+      preLoaderRoute: typeof TrendsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/transactions': {
       id: '/transactions'
       path: '/transactions'
@@ -174,6 +233,20 @@ declare module '@tanstack/react-router' {
       path: '/subscriptions'
       fullPath: '/subscriptions'
       preLoaderRoute: typeof SubscriptionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stories': {
+      id: '/stories'
+      path: '/stories'
+      fullPath: '/stories'
+      preLoaderRoute: typeof StoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/rules': {
@@ -218,6 +291,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BudgetRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/bills': {
+      id: '/bills'
+      path: '/bills'
+      fullPath: '/bills'
+      preLoaderRoute: typeof BillsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/accounts': {
       id: '/accounts'
       path: '/accounts'
@@ -238,14 +318,18 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountsRoute: AccountsRoute,
+  BillsRoute: BillsRoute,
   BudgetRoute: BudgetRoute,
   HoldingsRoute: HoldingsRoute,
   InboxRoute: InboxRoute,
   InvestmentsRoute: InvestmentsRoute,
   MerchantsRoute: MerchantsRoute,
   RulesRoute: RulesRoute,
+  SettingsRoute: SettingsRoute,
+  StoriesRoute: StoriesRoute,
   SubscriptionsRoute: SubscriptionsRoute,
   TransactionsRoute: TransactionsRoute,
+  TrendsRoute: TrendsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

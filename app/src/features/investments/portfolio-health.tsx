@@ -1,37 +1,22 @@
-// The /investments health row (Pitch 41): three cards, each ONE fact + a level word + why — never a
-// score-out-of-100 and never a gauge. All math is the shared pure domain (computeConcentration /
-// assessFreshness / holdingGainLoss totals, R2); this file only renders verdicts. Level colours follow
-// the app's status conventions (emerald = fine, amber = watch, rose = act), and every level ships with
-// its words — colour never carries the meaning alone (dataviz non-negotiable).
+// The /investments price-freshness verdict (Pitch 41): ONE fact + a level word + why — never a score and
+// never a gauge — shown only when hand-set prices are aging or stale. All math is the shared pure domain
+// (assessFreshness, R2); this file only renders it. Every level ships with its words, so colour never
+// carries the meaning alone.
 
 import { useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiPost } from "@/lib/api";
 import { Button } from "../../components/ui/button";
-import { usd } from "../budget/summary";
 import type {
-  ConcentrationLevel,
   FreshnessLevel,
-  PortfolioConcentration,
   PriceFreshness,
 } from "../../../domain/portfolio";
 
-const CONCENTRATION_TONE: Record<ConcentrationLevel, string> = {
-  diversified: "text-emerald-400",
-  moderate: "text-amber-400",
-  concentrated: "text-rose-400",
-};
-const CONCENTRATION_WORD: Record<ConcentrationLevel, string> = {
-  diversified: "Diversified",
-  moderate: "Moderately concentrated",
-  concentrated: "Concentrated",
-};
-
 const FRESHNESS_TONE: Record<FreshnessLevel, string> = {
-  fresh: "text-emerald-400",
-  aging: "text-amber-400",
-  stale: "text-rose-400",
+  fresh: "text-positive",
+  aging: "text-warning",
+  stale: "text-negative",
 };
 const FRESHNESS_WORD: Record<FreshnessLevel, string> = {
   fresh: "Prices current",
@@ -53,30 +38,12 @@ export function HealthCard({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-surface-raised/40 p-3">
+    <div className="rounded-2xl bg-surface-raised p-4">
       <div className="text-xs text-text-muted">{label}</div>
       <div className={cn("mt-1 font-display text-lg leading-tight", headlineClassName)}>{headline}</div>
       {detail !== undefined && <div className="mt-0.5 text-xs text-text-muted">{detail}</div>}
       {action !== undefined && <div className="mt-2">{action}</div>}
     </div>
-  );
-}
-
-export function ConcentrationCard({ concentration }: { concentration: PortfolioConcentration }) {
-  if (!concentration.known || concentration.level === null) {
-    return <HealthCard label="Diversification" headline="—" detail="No positions to assess yet." />;
-  }
-  const top =
-    concentration.topLabel !== null && concentration.topWeight !== null
-      ? `Largest: ${concentration.topLabel} at ${(concentration.topWeight * 100).toFixed(0)}%`
-      : undefined;
-  return (
-    <HealthCard
-      label="Diversification"
-      headline={CONCENTRATION_WORD[concentration.level]}
-      headlineClassName={CONCENTRATION_TONE[concentration.level]}
-      detail={top}
-    />
   );
 }
 
@@ -113,7 +80,7 @@ export function FreshnessCard({ freshness }: { freshness: PriceFreshness }) {
       <HealthCard
         label="Price freshness"
         headline="All synced"
-        headlineClassName="text-emerald-400"
+        headlineClassName="text-positive"
         detail="Prices come from your brokerage feeds."
       />
     );
@@ -147,38 +114,10 @@ export function FreshnessCard({ freshness }: { freshness: PriceFreshness }) {
             <span className="text-xs text-text-muted">{refreshState.summary}</span>
           )}
           {refreshState._tag === "Failed" && (
-            <span className="text-xs text-rose-400">{refreshState.message}</span>
+            <span className="text-xs text-negative">{refreshState.message}</span>
           )}
         </div>
       }
-    />
-  );
-}
-
-export function GainCard({
-  gain,
-  gainPercent,
-  costBasis,
-  hasCostBasis,
-}: {
-  gain: number;
-  gainPercent: number | null;
-  costBasis: number;
-  hasCostBasis: boolean;
-}) {
-  if (!hasCostBasis) {
-    return (
-      <HealthCard label="Unrealized gain" headline="—" detail="No cost basis reported yet." />
-    );
-  }
-  const percent =
-    gainPercent === null ? "" : ` (${gainPercent >= 0 ? "+" : ""}${(gainPercent * 100).toFixed(1)}%)`;
-  return (
-    <HealthCard
-      label="Unrealized gain"
-      headline={`${gain >= 0 ? "+" : ""}${usd(gain)}${percent}`}
-      headlineClassName={cn("tabular-nums", gain >= 0 ? "text-emerald-400" : "text-rose-400")}
-      detail={`vs ${usd(costBasis)} cost basis`}
     />
   );
 }

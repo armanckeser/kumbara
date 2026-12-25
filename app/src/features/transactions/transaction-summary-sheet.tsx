@@ -137,13 +137,13 @@ function Stat({
   tone?: "neutral" | "in" | "out" | "zero";
 }) {
   return (
-    <div className="rounded-lg border border-border bg-surface-raised p-3">
+    <div className="rounded-2xl bg-surface-raised p-3">
       <div className="text-xs text-text-muted">{label}</div>
       <div
         className={cn(
           "mt-0.5 text-lg font-semibold tabular-nums",
-          tone === "in" && "text-emerald-400",
-          tone === "out" && "text-rose-400",
+          tone === "in" && "text-positive",
+          tone === "out" && "text-negative",
           tone === "zero" && "text-text-muted",
           tone === "neutral" && "text-text-primary",
         )}

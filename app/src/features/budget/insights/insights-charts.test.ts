@@ -131,7 +131,7 @@ describe("summaryToTargetRows", () => {
     overPace: null,
   });
 
-  it("flags a bucket as over and tints it rose when actual exceeds its target", () => {
+  it("flags a bucket as over and tints it negative when actual exceeds its target", () => {
     // Regression: over-target is what the reserved status colour signals; a broken comparison would leave an
     // over-budget bucket the calm bucket hue, defeating the whole "colour means act" rule.
     const rows = summaryToTargetRows(
@@ -139,7 +139,7 @@ describe("summaryToTargetRows", () => {
     );
     const wants = rows.find((row) => row.bucket === "wants")!;
     expect(wants.over).toBe(true);
-    expect(wants.color).toBe("#fb7185"); // rose, not the wants hue
+    expect(wants.color).toBe("var(--color-negative)"); // rose, not the wants hue
   });
 
   it("keeps the bucket hue and over=false when actual is within target", () => {

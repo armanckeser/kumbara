@@ -15,8 +15,10 @@ import {
   type SameDayCharge,
   businessKindOf,
   placeOf,
+  placesOf,
   regularPlacesOf,
   tripOf,
+  tripsOf,
 } from "../../../domain/inbox-context";
 
 /** The request: one group per inbox question. The FIRST id is the question's newest row — its day and
@@ -73,8 +75,10 @@ export class InboxStore extends Context.Service<InboxStore>()("kumbara/inbox/Inb
         FROM transaction t LEFT JOIN merchant m ON m.id = t.merchant_id
         WHERE t.status <> 'void' AND t.posted_at > now() - interval '365 days'
       `;
-      const placed: PlacedCharge[] = year.map((row) => ({
-        place: placeOf(row.description_raw, row.payee),
+      const places = placesOf(year);
+      const placeById = new Map(year.map((row, index) => [row.id, places[index]]));
+      const placed: PlacedCharge[] = year.map((row, index) => ({
+        place: places[index],
         payee: row.payee,
         day: row.day,
       }));
@@ -92,7 +96,7 @@ export class InboxStore extends Context.Service<InboxStore>()("kumbara/inbox/Inb
       for (const group of groups) {
         const front = frontById.get(group.ids[0]);
         if (front === undefined) continue;
-        const place = placeOf(front.description_raw, front.payee);
+        const place = placeById.get(front.id) ?? placeOf(front.description_raw, front.payee);
         const own = new Set<string>(group.ids);
         const sameDay: SameDayCharge[] = sameDayRows
           .filter((row) => row.day === front.day && !own.has(row.id))
@@ -115,7 +119,16 @@ export class InboxStore extends Context.Service<InboxStore>()("kumbara/inbox/Inb
       return { context_by_key: contextByKey } satisfies InboxContextBatchResult;
     });
 
-    return { contextBatch } as const;
+    /** Every charge that was on a trip, for the ledger: transaction id -> "City, ST". */
+    const trips = Effect.fn("InboxStore.trips")(function* () {
+      const rows = yield* sql<{ id: string; payee: string; description_raw: string; day: string; today: string }>`
+        SELECT id, COALESCE(payee, '') AS payee, COALESCE(description_raw, '') AS description_raw, posted_at::date::text AS day, now()::date::text AS today
+        FROM transaction WHERE status <> 'void' AND posted_at IS NOT NULL
+      `;
+      return { trips: rows.length === 0 ? {} : tripsOf(rows, rows[0].today) };
+    });
+
+    return { contextBatch, trips } as const;
   }),
 }) {}
 

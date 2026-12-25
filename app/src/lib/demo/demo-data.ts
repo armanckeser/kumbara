@@ -600,5 +600,6 @@ export function demoSeed(): Record<string, readonly Record<string, unknown>[]> {
     income_source: incomeSources,
     deduction_rule: deductionRules,
     settings,
+    story: [],
   };
 }

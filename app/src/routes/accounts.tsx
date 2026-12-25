@@ -1,4 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { localIsoDate } from "@/lib/calendar";
+import { PageHeader } from "@/app/page-header";
+import { HeroMoney, Money } from "@/components/money";
+import { wealthSplit } from "@/features/home/home-summary";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useCallback, useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
@@ -145,9 +149,9 @@ function AccountsPage() {
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-2xl tracking-tight sm:text-3xl">Accounts</h2>
-        <div className="flex flex-wrap items-center gap-2">
+      <PageHeader
+        actions={
+        <>
           <SyncButton />
           {manageMode && (
             <>
@@ -166,8 +170,11 @@ function AccountsPage() {
           >
             {manageMode ? "Done" : "Manage"}
           </Button>
-        </div>
-      </div>
+        </>
+        }
+      />
+
+      {items.length > 0 && !manageMode && <WealthHero items={items} />}
 
       {items.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border p-10 text-center text-sm text-text-muted">
@@ -204,7 +211,8 @@ function AccountsPage() {
                 />
               ),
             })}
-            toolbar={<DataTableToolbar />}
+            // A handful of accounts reads at a glance; search and filters earn their space past that.
+            toolbar={items.length > SEARCH_FROM ? <DataTableToolbar /> : undefined}
           />
         </FilterProvider>
       )}
@@ -322,7 +330,7 @@ function ConnectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
             <Input
               type="date"
               value={backfillDate}
-              max={new Date().toISOString().slice(0, 10)}
+              max={localIsoDate()}
               onChange={(event) => setBackfillDate(event.target.value)}
             />
             <span className="text-xs text-text-muted">
@@ -413,5 +421,27 @@ function AddAccountDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const SEARCH_FROM = 8;
+
+/** Net worth, then what is spendable, invested and owed. Counts the same accounts Today does. */
+function WealthHero({ items }: { items: ReadonlyArray<AccountItem> }) {
+  const split = wealthSplit(items.filter((item) => item.enrollment !== "discovered"));
+  return (
+    <div className="mb-8 flex flex-col gap-2">
+      <HeroMoney value={split.net} />
+      <p>net worth</p>
+      <p className="text-sm text-text-muted">
+        <Money value={split.cash} whole /> cash · <Money value={split.invested} whole /> invested
+        {split.owed > 0.005 && (
+          <>
+            {" "}
+            · <Money value={split.owed} whole /> owed
+          </>
+        )}
+      </p>
+    </div>
   );
 }

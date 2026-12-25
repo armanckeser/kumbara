@@ -205,7 +205,7 @@ function Stat({
   deltaUp?: boolean;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-surface-raised p-3">
+    <div className="rounded-2xl bg-surface-raised p-3">
       <div className="text-xs text-text-muted">{label}</div>
       <div className="mt-0.5 flex items-baseline gap-2">
         <span className="text-lg font-semibold tabular-nums text-text-primary">{value}</span>

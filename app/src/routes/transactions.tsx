@@ -1,7 +1,8 @@
 import { Plus } from "lucide-react";
+import { PageHeader } from "@/app/page-header";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useLiveQuery } from "@tanstack/react-db";
-import { useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { Schema } from "effect";
 import {
   accountCollection,
@@ -35,6 +36,8 @@ import {
   relatedTransactions,
   toGroupItem,
 } from "../features/transactions/group-item";
+import { useTrips } from "../features/transactions/use-trips";
+import { StorySliceBar, useStorySlice } from "../features/stories/story-slice";
 import { createTransactionColumns } from "../features/transactions/columns";
 import {
   DEFAULT_GROUP_BY,
@@ -65,6 +68,7 @@ import { Button } from "../components/ui/button";
 import {
   DataTable,
   DataTableToolbar,
+  FilterButton,
   FilterProvider,
   parseUrlToViewState,
   serializeViewStateToUrl,
@@ -122,6 +126,9 @@ function TransactionsPage() {
   const { data: paycheckPeriodData } = useLiveQuery((q) =>
     q.from({ paycheckPeriodCollection }).select(({ paycheckPeriodCollection }) => paycheckPeriodCollection),
   );
+
+  const tripByTxnId = useTrips();
+  const slice = useStorySlice(searchParams);
 
   const allRows = (data ?? []) as Transaction[];
   const accounts = (accountData ?? []) as Account[];
@@ -219,8 +226,9 @@ function TransactionsPage() {
       likelyCategoryByMerchantKey,
       paycheckByTxnId,
       domainByMerchantKey,
+      tripByTxnId,
     };
-  }, [accounts, categories, merchants, memories, decodedLinks, decodedRows, rows, paycheckPeriods]);
+  }, [accounts, categories, merchants, memories, decodedLinks, decodedRows, rows, paycheckPeriods, tripByTxnId]);
 
   const items = useMemo<TransactionGroupItem[]>(
     () =>
@@ -252,11 +260,18 @@ function TransactionsPage() {
       // serializeViewStateToUrl rebuilds the params from table view state only, so carry the open sheet's
       // `selected` across a filter/sort/group change — otherwise adjusting a filter would close the sheet.
       navigate({
-        search: { ...(params as Record<string, string>), selected: searchParams.selected },
+        search: {
+          ...(params as Record<string, string>),
+          selected: searchParams.selected,
+          story: searchParams.story,
+          storyKey: searchParams.storyKey,
+          storySeries: searchParams.storySeries,
+          storyLabel: searchParams.storyLabel,
+        },
         replace: true,
       });
     },
-    [navigate, registry, searchParams.selected],
+    [navigate, registry, searchParams],
   );
 
   // Every underlying row id of a group (primary + legs) — the set a disposition write must stamp so a
@@ -278,6 +293,13 @@ function TransactionsPage() {
     }
     return map;
   }, [items, rowIdsOf]);
+
+  // Opened from a story: only the groups holding a transaction behind the tapped value.
+  const shownItems = useMemo(() => {
+    if (slice.kind === "off") return items;
+    if (slice.kind !== "ready") return [];
+    return items.filter((item) => rowIdsOf(item).some((id) => slice.ids.has(id)));
+  }, [items, slice, rowIdsOf]);
 
   // The Transactions page is a PLAIN ledger (Pitch 16): no inline triage decisions. The "what is this?"
   // decision lives on the Inbox route. Columns are static; a row tap opens the read-only detail sheet.
@@ -351,23 +373,34 @@ function TransactionsPage() {
     [categories, detail, rowIdsOf],
   );
 
+  // On a phone Filter joins Add in the header (search is in the bottom bar), so the header sits inside
+  // the FilterProvider whenever there is a list to filter.
+  const header = (filter: ReactNode) => (
+    <PageHeader
+      actions={
+        <>
+          {filter}
+          <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
+            <Plus className="size-4" aria-hidden />
+            Add
+          </Button>
+        </>
+      }
+    />
+  );
+
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <h2 className="font-display text-2xl tracking-tight sm:text-3xl">Transactions</h2>
-        <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
-          <Plus className="size-4" aria-hidden />
-          Add
-        </Button>
-      </div>
-
       {items.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border p-10 text-center text-sm text-text-muted">
-          No transactions yet.
-        </div>
+        <>
+          {header(null)}
+          <div className="rounded-lg border border-dashed border-border p-10 text-center text-sm text-text-muted">
+            No transactions yet.
+          </div>
+        </>
       ) : (
         <FilterProvider<TransactionGroupItem, string>
-          items={items}
+          items={shownItems}
           registry={registry}
           sortDefinitions={sortDefinitions}
           defaultSort={DEFAULT_SORT}
@@ -376,6 +409,16 @@ function TransactionsPage() {
           onViewStateChange={handleViewStateChange}
           searchFields={searchFields}
         >
+          {header(<FilterButton />)}
+          <StorySliceBar
+            search={searchParams}
+            slice={slice}
+            onClear={() =>
+              void navigate({
+                search: (prev) => ({ ...prev, story: undefined, storyKey: undefined, storySeries: undefined, storyLabel: undefined }),
+              })
+            }
+          />
           <DataTable
             columns={columns}
             getRowId={getTransactionRowId}

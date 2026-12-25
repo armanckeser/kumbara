@@ -2,12 +2,12 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { cn } from "@/lib/utils";
 import { createSelectColumn } from "../../components/views/data-table";
 import type { TransactionGroupItem } from "./group-item";
-import { Amount } from "./amount";
+import { Flow } from "@/components/money";
 import { StateBadge } from "./state-badge";
 import { Face } from "@/components/merchant-face";
 import { brandDomain } from "../brands/brand-domains";
 
-// Plain currency for the refund subline (the <Amount> component carries tone/style; here we just want a
+// Plain currency for the refund subline (the <Flow> component carries tone/style; here we just want a
 // bare "$X" inside a sentence, so a local formatter is clearer than threading amount-style through).
 const USD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
@@ -31,28 +31,38 @@ export function createTransactionColumns(): ColumnDef<TransactionGroupItem>[] {
       meta: { gridColumn: "minmax(0,1fr)" },
       cell: ({ row }) => {
         const item = row.original;
-        // An excluded (soft-deleted / kept-out-of-budget) row reads as struck-through and muted — the
-        // same treatment state-badge uses for Voided — so a revealed excluded row is unmistakable.
+        // An excluded row (a card payment, a move between accounts) is real money that the budget leaves
+        // out. It reads quieter and says "not counted"; a strike-through read as deleted.
         const excluded = item.exclusion === "excluded";
         return (
           <div className="flex min-w-0 items-center gap-3">
-            <Face name={item.payee} domain={item.domain ?? brandDomain(item.payee)} />
+            <span className="relative shrink-0">
+              <Face name={item.payee} domain={item.domain ?? brandDomain(item.payee)} />
+              {item.category === null && item.refundOf === null && (
+                <span
+                  aria-label="To sort"
+                  className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-warning ring-2 ring-surface"
+                />
+              )}
+            </span>
             <div className="min-w-0">
               <span
                 className={cn(
                   "block truncate text-[15px] font-medium text-text-primary",
-                  excluded && "text-text-muted line-through",
+                  excluded && "text-text-secondary",
                 )}
               >
                 {item.payee}
               </span>
               {/* One quiet line: what the row became. An accepted refund says what it netted; else the
-                  category once decided; else that it still needs an answer (given on the Inbox route). A
-                  pending charge says so at the end. */}
+                  category once decided; else the account (the amber dot on the logo already says it needs
+                  sorting). A pending charge says so at the end. */}
               <span className="block truncate text-xs text-text-muted">
                 {item.refundOf !== null
                   ? `Refund · nets ${USD.format(item.refundOf.netDelta)}${item.category !== null ? ` off ${item.category}` : ""}`
-                  : (item.category ?? "Not sorted yet")}
+                  : (item.category ?? item.accountName)}
+                {excluded && " · not counted"}
+                {item.trip !== null && ` · Trip to ${item.trip}`}
                 {item.state === "Pending" && " · Pending"}
               </span>
             </div>
@@ -94,7 +104,13 @@ export function createTransactionColumns(): ColumnDef<TransactionGroupItem>[] {
       header: () => <div className="text-right">Amount</div>,
       meta: { gridColumn: "max-content", cellClassName: "text-right" },
       cell: ({ row }) => (
-        <Amount value={row.original.amountValue} className="block text-[15px] font-medium tabular-nums" />
+        <Flow
+          value={row.original.amountValue}
+          className={cn(
+            "block text-[15px] font-medium tabular-nums",
+            row.original.exclusion === "excluded" && "opacity-60",
+          )}
+        />
       ),
     },
   ];

@@ -67,9 +67,9 @@ export interface HistoryRow {
 export function deltaLabel(delta: number, isDining: boolean): { text: string; tone: string } {
   if (delta < 0) {
     const word = isDining ? "tip" : "adjustment";
-    return { text: `+$${Math.abs(delta).toFixed(2)} ${word}`, tone: "text-amber-400" };
+    return { text: `+$${Math.abs(delta).toFixed(2)} ${word}`, tone: "text-warning" };
   }
-  if (delta > 0) return { text: `−$${delta.toFixed(2)} reduced`, tone: "text-emerald-400" };
+  if (delta > 0) return { text: `−$${delta.toFixed(2)} reduced`, tone: "text-positive" };
   return { text: "no change", tone: "text-text-muted" };
 }
 

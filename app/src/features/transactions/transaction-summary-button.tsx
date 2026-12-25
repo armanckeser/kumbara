@@ -11,8 +11,11 @@ import type { TransactionGroupItem } from "./group-item";
 import { TransactionSummarySheet } from "./transaction-summary-sheet";
 
 export function TransactionSummaryButton() {
-  const { filteredItems } = useFilter<TransactionGroupItem, string>();
+  const { filteredItems, activeFilterCount, viewState } = useFilter<TransactionGroupItem, string>();
   const [open, setOpen] = useState(false);
+  // A summary answers "what did this set of transactions add up to", so it appears once a search or a
+  // filter has picked a set. Over the whole ledger, Trends answers that better.
+  if (activeFilterCount === 0 && viewState.searchQuery.trim().length === 0) return null;
 
   return (
     <>

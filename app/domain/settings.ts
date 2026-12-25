@@ -8,21 +8,6 @@
 
 import { Schema } from "effect";
 
-/**
- * How monetary amounts are displayed across the app:
- *   - "signed"     → -$58.50 / +$120.00 (explicit sign)
- *   - "accounting" → ($58.50) for outflows, $120.00 for inflows (finance-native; the default)
- *   - "color"      → $58.50 with no sign; color alone distinguishes out (red) from in (green)
- */
-export const AmountStyle = Schema.Literals(["signed", "accounting", "color"]);
-export type AmountStyle = typeof AmountStyle.Type;
-
-/** The setting key the amount style is stored under. */
-export const AMOUNT_STYLE_KEY = "amount_style";
-
-/** The fallback when no setting row has streamed yet (matches the 0002_settings migration seed). */
-export const DEFAULT_AMOUNT_STYLE: AmountStyle = "accounting";
-
 /** A settings row exactly as Electric streams it / the server upserts it. Validated at both boundaries. */
 export class SettingsRow extends Schema.Class<SettingsRow>("kumbara/SettingsRow")({
   key: Schema.String,

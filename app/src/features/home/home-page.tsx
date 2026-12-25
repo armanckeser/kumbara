@@ -1,165 +1,156 @@
-// The Home dashboard (Pitch 27): the first thing you see answers "where do I stand?" — not "here's a
-// chore". Four read-only summary cards, each a glance at a full surface it deep-links to on press. There is
-// NO editing on Home: every card is a navigation (R3). Every figure is a projection the destination already
-// computes (home-summary.ts / the /api/budget endpoint), so the number never changes when you tap through
-// (R2 — no second definition of a number, no new business logic in the browser).
-
 import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { useLiveQuery } from "@tanstack/react-db";
-import { Wallet, PieChart, Inbox, ChevronRight } from "lucide-react";
-import { accountCollection, type Account } from "../../lib/collections";
-import { Amount } from "../transactions/amount";
-import { toAccountItem, type AccountItem } from "../accounts/account-item";
-import { ACCOUNT_TYPE_LABELS } from "../accounts/account-types";
-import { useTransactionItems } from "../transactions/use-transaction-items";
+import { ChevronRight, Settings } from "lucide-react";
+import { Block, Row } from "@/components/block";
+import { Face } from "@/components/merchant-face";
+import { Flow, HeroMoney, Money } from "@/components/money";
+import { currentMonth, localIsoDate, addDays } from "@/lib/calendar";
+import { accountCollection, type Account } from "@/lib/collections";
+import { cn } from "@/lib/utils";
+import { useToSortCount } from "@/app/use-to-sort-count";
+import { toAccountItem } from "../accounts/account-item";
+import { daysRemainingInMonth, leftToSpend, monthName, perDay } from "../budget/summary";
 import { useBudgetSummary } from "../budget/use-budget-summary";
-import {
-  budgetCardView,
-  inboxCardLabel,
-  openInboxQuestionCount,
-  sumBalances,
-} from "./home-summary";
+import { brandDomain } from "../subscriptions/brand-domains";
+import { upcomingCharges, type Charge } from "../subscriptions/upcoming";
+import { useRecurringSections } from "../subscriptions/use-recurring-sections";
+import { cashTotal, sumBalances } from "./home-summary";
 
-/** The current "YYYY-MM" month, matching the /budget route's default so the Home budget card reads the
- *  same month the user lands on when they tap through. */
-const currentMonth = (): string => new Date().toISOString().slice(0, 7);
+const WEEKDAY_DATE = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
 
+/** Today: am I OK this month, and what needs me. Every block opens the page that explains it. */
 export function HomePage() {
-  // Accounts drive both the net-worth total and the accounts card; the balance projection is toAccountItem's
-  // override-aware balanceValue (decided once in domain/account), so Home and the accounts registry agree.
-  const { data: accountData } = useLiveQuery((q) =>
-    q.from({ accountCollection }).select(({ accountCollection }) => accountCollection),
-  );
-  const accountItems = useMemo<AccountItem[]>(
-    () =>
-      ((accountData ?? []) as Account[])
-        // Discovered-but-not-enabled accounts aren't part of the tracked picture yet (mirrors how the
-        // accounts registry treats them as a separate, dimmed group) — exclude them from the net-worth glance.
-        .filter((account) => account.enrollment !== "discovered")
-        .map((account) => toAccountItem(account, { institutionNameById: new Map(), institutionDomainById: new Map() })),
-    [accountData],
-  );
-  const netWorth = useMemo(() => sumBalances(accountItems), [accountItems]);
-
-  // Inbox count: the SAME projection /inbox derives its header from, so the glance and the queue can never
-  // disagree. items already carry the shared isAnomaly decider (R2).
-  const { items } = useTransactionItems();
-  const inboxCount = useMemo(() => openInboxQuestionCount(items), [items]);
-
-  // Budget headline: the server-computed BudgetSummary (R2 — the rollup lives on the server), via the shared
-  // per-month cache so revisiting Home paints the last value instantly and revalidates in the background
-  // instead of flashing "Loading…" and re-running the full server rollup on every visit. Same cache the
-  // Budget page uses, so the two surfaces never disagree.
-  const { summary: budget } = useBudgetSummary(currentMonth());
-  const budgetView = useMemo(() => budgetCardView(budget), [budget]);
+  const month = currentMonth();
+  const today = localIsoDate();
 
   return (
-    <div>
-      <div className="mb-6">
-        <h2 className="font-display text-2xl tracking-tight sm:text-3xl">Home</h2>
-        <p className="mt-1 text-sm text-text-muted">Where you stand at a glance.</p>
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {/* Net worth — total across tracked accounts, deep-links to the full accounts registry. */}
-        <SummaryCard to="/accounts" icon={Wallet} title="Net worth">
-          <Amount value={netWorth} className="font-display text-3xl tracking-tight tabular-nums" />
-          <p className="mt-1 text-xs text-text-muted">
-            {accountItems.length === 0
-              ? "No accounts yet"
-              : `Across ${accountItems.length} account${accountItems.length === 1 ? "" : "s"}`}
-          </p>
-        </SummaryCard>
-
-        {/* Accounts — a compact list of the largest balances, deep-links to the same registry. */}
-        <SummaryCard to="/accounts" icon={Wallet} title="Accounts">
-          {accountItems.length === 0 ? (
-            <p className="text-sm text-text-muted">Connect or add an account to get started.</p>
-          ) : (
-            <ul className="flex flex-col gap-1.5">
-              {largestBalances(accountItems).map((item) => (
-                <li key={item.id} className="flex items-center justify-between gap-3 text-sm">
-                  <span className="min-w-0 truncate text-text-secondary">
-                    {item.name}
-                    <span className="ml-1.5 text-xs text-text-muted">
-                      {ACCOUNT_TYPE_LABELS[item.type] ?? item.type}
-                    </span>
-                  </span>
-                  <Amount value={item.balanceValue} className="shrink-0 text-sm" />
-                </li>
-              ))}
-            </ul>
-          )}
-        </SummaryCard>
-
-        {/* Budget — this month's headline: spent vs budgeted, savings rate, anything left to categorize. */}
-        <SummaryCard to="/budget" icon={PieChart} title="Budget">
-          <p className="font-display text-3xl tracking-tight">
-            {budgetView.spent}
-            {budgetView.budgeted !== null && (
-              <span className="ml-1.5 align-baseline text-base font-normal text-text-muted">
-                / {budgetView.budgeted}
-              </span>
-            )}
-          </p>
-          <p className="mt-1 text-xs text-text-muted">
-            {budgetView.savingsRate !== null ? `${budgetView.savingsRate} saved this month` : "spent this month"}
-            {budgetView.uncategorizedCount > 0 && ` · ${budgetView.uncategorizedCount} to categorize`}
-          </p>
-        </SummaryCard>
-
-        {/* Inbox — the open-question count, phrased "N to review" / "All clear"; deep-links to the queue. */}
-        <SummaryCard to="/inbox" icon={Inbox} title="Inbox">
-          <p className="font-display text-3xl tracking-tight">
-            {inboxCount === 0 ? (
-              <span className="text-emerald-400">All clear</span>
-            ) : (
-              <>
-                {inboxCount}
-                <span className="ml-1.5 align-baseline text-base font-normal text-text-muted">to review</span>
-              </>
-            )}
-          </p>
-          <p className="mt-1 text-xs text-text-muted">
-            {inboxCount === 0 ? "Nothing needs a decision." : inboxCardLabel(inboxCount)}
-          </p>
-        </SummaryCard>
-      </div>
+    <div className="mx-auto flex max-w-xl flex-col gap-6">
+      <header className="flex items-center justify-between">
+        <h1 className="text-sm font-medium text-text-muted">{monthName(month)}</h1>
+        <Link
+          to="/settings"
+          aria-label="Settings"
+          className="flex size-11 items-center justify-center rounded-full text-text-muted transition-colors hover:text-text-primary"
+        >
+          <Settings className="size-5" strokeWidth={2} />
+        </Link>
+      </header>
+      <MonthHero month={month} />
+      <ToSortStrip />
+      <NextBills today={today} />
+      <MoneyRows month={month} />
     </div>
   );
 }
 
-/** The five largest accounts by absolute balance, so the compact Accounts card leads with what matters
- *  (a big liability is as informative as a big asset). Pure display selection over the projected items. */
-const largestBalances = (items: ReadonlyArray<AccountItem>): ReadonlyArray<AccountItem> =>
-  [...items].sort((a, b) => Math.abs(b.balanceValue) - Math.abs(a.balanceValue)).slice(0, 5);
+function MonthHero({ month }: { month: string }) {
+  const { summary } = useBudgetSummary(month);
+  const daysLeft = daysRemainingInMonth(month, new Date());
+  const runway = useMemo(() => (summary === null ? null : leftToSpend(summary, month, daysLeft)), [summary, month, daysLeft]);
 
-/** A tappable summary tile: the whole card is a Link to its destination (R3 — every Home action is a
- *  navigation, no in-place editing). Header row shows an icon + title + a chevron affordance; the caller
- *  supplies the glance body. */
-function SummaryCard({
-  to,
-  icon: Icon,
-  title,
-  children,
-}: {
-  to: string;
-  icon: typeof Wallet;
-  title: string;
-  children: React.ReactNode;
-}) {
+  if (summary === null) return <div className="h-32" aria-busy />;
+  if (runway === null) {
+    return (
+      <Link to="/budget" className="flex flex-col gap-2">
+        <span className="text-text-secondary">No budget for {monthName(month)} yet.</span>
+        <span className="text-sm text-text-muted underline underline-offset-4">Set one up</span>
+      </Link>
+    );
+  }
+
+  const over = runway.left < 0;
+  const daily = perDay(runway.left, daysLeft);
+  const share = Math.min(1, runway.spent / runway.target);
   return (
-    <Link
-      to={to}
-      className="group flex flex-col gap-2 rounded-xl bg-card p-4 text-left ring-1 ring-foreground/10 transition-colors hover:ring-foreground/25"
-    >
-      <div className="flex items-center gap-2 text-text-secondary">
-        <Icon className="size-4 shrink-0" strokeWidth={2} />
-        <span className="text-sm font-medium">{title}</span>
-        <ChevronRight className="ml-auto size-4 shrink-0 text-text-muted transition-transform group-hover:translate-x-0.5" />
+    <Link to="/budget" className="flex flex-col gap-2">
+      <HeroMoney value={Math.abs(runway.left)} className={cn(over && "text-negative")} />
+      <p>
+        {over ? "over the day-to-day budget" : "left to spend"}
+        {!over && daily !== null && (
+          <span className="text-text-muted">
+            {" "}
+            · <Money value={daily} whole /> a day for {daysLeft} {daysLeft === 1 ? "day" : "days"}
+          </span>
+        )}
+      </p>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-overlay">
+        <div
+          className={cn(
+            "h-full rounded-full",
+            runway.status === "over" ? "bg-negative" : runway.status === "ahead" ? "bg-warning" : "bg-text-primary",
+          )}
+          style={{ width: `${share * 100}%` }}
+        />
       </div>
-      <div>{children}</div>
+      <p className="text-sm text-text-muted">
+        <Money value={runway.spent} whole /> of <Money value={runway.target} whole /> spent
+        {runway.status === "ahead" && <span className="text-warning"> · faster than planned</span>}
+      </p>
     </Link>
+  );
+}
+
+function ToSortStrip() {
+  const count = useToSortCount();
+  if (count === 0) return null;
+  return (
+    <Link to="/inbox" className="flex items-center gap-3 rounded-2xl bg-surface-raised px-4 py-3.5">
+      <span className="size-2 rounded-full bg-warning" aria-hidden />
+      <span className="font-medium">{count} to sort</span>
+      <ChevronRight className="ml-auto size-4 text-text-muted" aria-hidden />
+    </Link>
+  );
+}
+
+function NextBills({ today }: { today: string }) {
+  const { sections } = useRecurringSections();
+  const next = useMemo(() => firstDay(upcomingCharges(sections, today, addDays(today, 31))), [sections, today]);
+  if (next.length === 0) return null;
+
+  const [first] = next;
+  const total = next.reduce((sum, charge) => sum + charge.amount, 0);
+  const more = next.length - 1;
+  return (
+    <Block title="Next bill" to="/bills">
+      <Row
+        leading={<Face name={first.item.displayName} domain={brandDomain(first.item.row.merchant_key) ?? brandDomain(first.item.displayName)} />}
+        title={more === 0 ? first.item.displayName : `${first.item.displayName} + ${more} more`}
+        detail={first.date === today ? "Today" : WEEKDAY_DATE.format(new Date(`${first.date}T00:00:00`))}
+        value={<Money value={total} />}
+      />
+    </Block>
+  );
+}
+
+const firstDay = (charges: ReadonlyArray<Charge>): ReadonlyArray<Charge> =>
+  charges.filter((charge) => charge.date === charges[0]?.date);
+
+function MoneyRows({ month }: { month: string }) {
+  const { data } = useLiveQuery((q) => q.from({ accountCollection }).select(({ accountCollection }) => accountCollection));
+  const accounts = useMemo(
+    () =>
+      ((data ?? []) as Account[])
+        .filter((account) => account.enrollment !== "discovered")
+        .map((account) => toAccountItem(account, { institutionNameById: new Map(), institutionDomainById: new Map() })),
+    [data],
+  );
+  const { summary } = useBudgetSummary(month);
+  if (accounts.length === 0) {
+    return (
+      <Block title="Money" to="/accounts">
+        <Row title="Connect a bank" detail="Balances and spending fill in from your accounts" />
+      </Block>
+    );
+  }
+  const saved = summary === null ? null : Number.parseFloat(summary.saved);
+  return (
+    <Block title="Money">
+      <Row to="/accounts" title="Net worth" detail={`${accounts.length} accounts`} value={<Money value={sumBalances(accounts)} whole />} />
+      <Row to="/accounts" title="Cash" detail="Checking and savings" value={<Money value={cashTotal(accounts)} whole />} />
+      {saved !== null && (
+        <Row to="/budget" title={`Saved in ${monthName(month)}`} detail="So far" value={<Flow value={saved} whole />} />
+      )}
+    </Block>
   );
 }

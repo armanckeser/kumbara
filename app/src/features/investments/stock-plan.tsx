@@ -41,7 +41,7 @@ import {
   tranchePhase,
   upcomingVests,
 } from "../../../domain/equity";
-import { Amount } from "../transactions/amount";
+import { Money } from "@/components/money";
 
 const USD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const FULL_DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -131,17 +131,17 @@ export function StockPlanSection({
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <HeroStat
             label="Total plan value"
-            value={summary.totalValue === null ? "—" : <Amount value={summary.totalValue} />}
+            value={summary.totalValue === null ? "—" : <Money value={summary.totalValue} />}
             sub="incl. unvested"
           />
           <HeroStat
             label="Yours today"
-            value={summary.currentValue === null ? "—" : <Amount value={summary.currentValue} />}
+            value={summary.currentValue === null ? "—" : <Money value={summary.currentValue} />}
             sub="sellable now"
           />
           <HeroStat
             label="Unvested"
-            value={summary.potentialValue === null ? "—" : <Amount value={summary.potentialValue} />}
+            value={summary.potentialValue === null ? "—" : <Money value={summary.potentialValue} />}
             sub={`${formatQty(summary.unvestedQty)} shares promised`}
           />
           <HeroStat
@@ -278,14 +278,14 @@ export function GrantCard({
               {grant.symbol} · {formatQty(grant.granted_qty)} granted
             </span>
             {vesting.unrecordedVestedCount > 0 && (
-              <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-500">
+              <span className="rounded-full bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-warning">
                 {vesting.unrecordedVestedCount} vest{vesting.unrecordedVestedCount > 1 ? "s" : ""} to record
               </span>
             )}
           </div>
           {/* Vesting progress: promised-by-date over scheduled. */}
           <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-border/60">
-            <div className="h-full rounded-full bg-emerald-400/80" style={{ width: `${Math.min(100, vestedFraction * 100)}%` }} />
+            <div className="h-full rounded-full bg-positive/80" style={{ width: `${Math.min(100, vestedFraction * 100)}%` }} />
           </div>
           <div className="mt-1 flex justify-between text-xs text-text-muted">
             <span>
@@ -301,7 +301,7 @@ export function GrantCard({
             </span>
           </div>
           {scheduleMismatch && (
-            <div className="mt-1 text-xs text-amber-500">
+            <div className="mt-1 text-xs text-warning">
               Schedule sums to {formatQty(vesting.scheduledQty)} of {formatQty(grant.granted_qty)} granted.
             </div>
           )}
@@ -723,7 +723,7 @@ export function AddGrantSheet({
             </div>
           )}
 
-          {error !== null && <p className="text-xs text-rose-400">{error}</p>}
+          {error !== null && <p className="text-xs text-negative">{error}</p>}
         </div>
 
         <SheetFooter>

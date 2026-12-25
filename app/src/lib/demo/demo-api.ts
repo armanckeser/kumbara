@@ -13,18 +13,19 @@
 // and cycle-free. When VITE_DEMO is unset this whole module is tree-shaken out (api.ts's demo branches are
 // statically dead).
 
+import { currentMonth } from "../calendar";
 import {
   businessKindOf,
   placeOf,
   regularPlacesOf,
   tripOf,
+  tripsOf,
   type InboxContext,
 } from "../../../domain/inbox-context";
 import { stitchLineage, type LineageDetailResponse } from "../../../domain/lineage";
 import type { TriageChip } from "../../features/transactions/use-triage";
 import { demoBudgetHistory, demoBudgetSummary } from "./budget-fixture";
 
-const currentMonth = (): string => new Date().toISOString().slice(0, 7);
 
 const routeOf = (path: string): string => path.split("?")[0];
 const paramsOf = (path: string): URLSearchParams =>
@@ -58,6 +59,11 @@ export async function demoGet<T = unknown>(path: string): Promise<T> {
   }
   // The demo's budget is a canned summary with no line projection behind it; the drill-in reads empty.
   if (route === "budget/category-lines") return { lines: [], total: "0.00" } as T;
+  // The demo household's cards have no statement credits.
+  if (route === "recurring/card-credits") return { credits: [] } as T;
+  if (route === "transactions/trips") return (await demoTrips()) as T;
+  // The demo household has no stories (the list reads the empty `story` seed).
+  if (route.startsWith("stories/")) return Promise.reject(new Error("demo: no stories"));
   // The demo authors no standing rules.
   if (route === "rules") return { rules: [] } as T;
   return Promise.reject(new Error(`demo: unhandled GET /${path}`));
@@ -112,6 +118,14 @@ async function demoCandidates(body: unknown): Promise<{ chips_by_key: Record<str
 
 // The inbox's recall cues, computed from the local collection with the SAME pure domain functions the
 // server's InboxStore runs, so the demo's trip band and same-day chips match what the real app would show.
+async function demoTrips(): Promise<{ trips: Record<string, string> }> {
+  const { transactionCollection } = await import("../collections");
+  const charges = Array.from(transactionCollection.values())
+    .filter((row) => row.status !== "void" && row.posted_at !== null)
+    .map((row) => ({ id: row.id, payee: row.payee ?? "", description_raw: row.description_raw ?? "", day: (row.posted_at ?? "").slice(0, 10) }));
+  return { trips: tripsOf(charges, new Date().toISOString()) };
+}
+
 async function demoInboxContext(body: unknown): Promise<{ context_by_key: Record<string, InboxContext> }> {
   const { groups } = body as CandidatesBody;
   const { merchantCollection, transactionCollection } = await import("../collections");

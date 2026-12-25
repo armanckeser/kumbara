@@ -19,7 +19,7 @@ import {
 } from "@/components/views/data-table";
 import type { AccountItem } from "./account-item";
 import { ACCOUNT_TYPE_LABELS, providerLabel } from "./account-types";
-import { Amount } from "../transactions/amount";
+import { Money } from "@/components/money";
 import { sumBalances } from "../home/home-summary";
 
 export const DEFAULT_SORT = "name-az";
@@ -37,15 +37,15 @@ const ENROLLMENT_LABEL: Record<AccountItem["enrollment"], string> = {
 const ENROLLMENT_ORDER: Record<string, number> = { enabled: 0, discovered: 1, disabled: 2 };
 
 // The net-balance header element shared by grouped views: sum of the group's numeric balances, rendered
-// by the shared <Amount> so it follows the active amount_style (like the transactions net headers). This
-// is presentation arithmetic (R2: same class as a row count), not a business decision. <Amount> is a lazy
+// by the shared <Money> so it follows the active amount_style (like the transactions net headers). This
+// is presentation arithmetic (R2: same class as a row count), not a business decision. <Money> is a lazy
 // element created here but rendered inside the table tree, so it reads the live style from context.
 const netBalance = (items: AccountItem[]) => {
   // sumBalances is the ONE net-balance arithmetic (R2), shared with the Home net-worth card so the group
   // total here and the Home glance can never disagree.
   const total = sumBalances(items);
   // text-xs matches the compact group-header divider it renders inside (data-table GroupHeaderRow).
-  return <Amount value={total} className="text-xs font-medium" />;
+  return <Money value={total} className="text-xs font-medium" />;
 };
 
 /** Bucket items by a key, one group per bucket with a net-balance header. Shared by the groupers. */

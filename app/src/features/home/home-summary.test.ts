@@ -6,13 +6,7 @@
 // projections format the already-decided state correctly, including the empty-ledger / no-summary cases.
 
 import { assert, describe, it } from "@effect/vitest";
-import {
-  budgetCardView,
-  inboxCardLabel,
-  openInboxQuestionCount,
-  sumBalances,
-} from "./home-summary";
-import type { BudgetSummary } from "../budget/summary";
+import { cashTotal, openInboxQuestionCount, sumBalances, wealthSplit } from "./home-summary";
 import type { TransactionGroupItem } from "../transactions/group-item";
 
 // A minimal fixture item: only the two fields the Home inbox projection reads (isAnomaly to filter,
@@ -59,7 +53,7 @@ describe("sumBalances", () => {
   });
 });
 
-describe("openInboxQuestionCount + inboxCardLabel", () => {
+describe("openInboxQuestionCount", () => {
   it("test_inbox_count_counts_only_anomaly_items_as_one_question_each", () => {
     // Regression: the Home inbox count is inboxQuestions(items.filter(isAnomaly)).length — non-anomaly rows
     // must not inflate it. Two distinct-merchant anomalies + one confident row → 2 questions.
@@ -69,100 +63,38 @@ describe("openInboxQuestionCount + inboxCardLabel", () => {
       anomalyItem({ isAnomaly: false, merchant_key: "m-c" }),
     ];
     assert.strictEqual(openInboxQuestionCount(items), 2);
-    assert.strictEqual(inboxCardLabel(openInboxQuestionCount(items)), "2 to review");
   });
 
-  it("test_inbox_card_reads_All_clear_when_no_anomalies", () => {
-    // Negative (empty / all-clear): a ledger with no anomalies is 0 questions and reads "All clear",
-    // never "0 to review" and never a crash.
+  it("test_no_anomalies_means_nothing_to_sort", () => {
     const items = [anomalyItem({ isAnomaly: false }), anomalyItem({ isAnomaly: false })];
     assert.strictEqual(openInboxQuestionCount(items), 0);
-    assert.strictEqual(inboxCardLabel(0), "All clear");
   });
 });
 
-describe("budgetCardView", () => {
-  // A fixture BudgetSummary with only the fields the card reads populated; whole-dollar spent = 900+300 =
-  // 1200 across the two spend buckets shown (savings has no actual), budgeted = 1000+400 = 1400.
-  const summary: BudgetSummary = {
-    month: "2026-06",
-    expectedIncome: "5000.00",
-    detectedIncome: "5000.00",
-    grossIncome: "5000.00",
-    taxes: "0.00",
-    preTaxSaved: "0.00",
-    afterTaxIncome: "5000.00",
-    postTaxSaved: "0.00",
-    buckets: [
-      {
-        bucket: "needs",
-        actual: "900.00",
-        basis: "percent",
-        percent: 50,
-        target: "2500.00",
-        budgetedFromCategories: "1000.00",
-        variableTarget: "1000.00",
-        fixedTarget: "0.00",
-        remaining: null,
-        pace: null,
-        overPace: null,
-      },
-      {
-        bucket: "wants",
-        actual: "300.00",
-        basis: "percent",
-        percent: 30,
-        target: "1500.00",
-        budgetedFromCategories: "400.00",
-        variableTarget: "400.00",
-        fixedTarget: "0.00",
-        remaining: null,
-        pace: null,
-        overPace: null,
-      },
-      {
-        bucket: "savings",
-        actual: "0.00",
-        basis: "percent",
-        percent: 20,
-        target: "1000.00",
-        budgetedFromCategories: "0.00",
-        variableTarget: "0.00",
-        fixedTarget: "0.00",
-        remaining: null,
-        pace: null,
-        overPace: null,
-      },
-    ],
-    categories: [],
-    categoryEnvelopes: {},
-    saved: "1000.00",
-    totalSaved: "1000.00",
-    transfersIntoSavings: "0.00",
-    savingsRateAfterTax: 0.2,
-    savingsRateGross: 0.2,
-    uncategorized: { count: 3, total: "150.00" },
-  };
 
-  it("test_budget_card_strings_match_the_fixture_summary", () => {
-    // Regression: the budget card is a display view-model of the server's BudgetSummary — spent is the sum
-    // of the spend buckets' actuals ($1,200 whole-dollar), budgeted the sum of their envelopes ($1,400),
-    // savings rate the summary's rate as a whole percent (20%), uncategorized count carried straight
-    // through (3). None of these are recomputed budget math — just formatting.
-    const view = budgetCardView(summary);
-    assert.strictEqual(view.spent, "$1,200");
-    assert.strictEqual(view.budgeted, "$1,400");
-    assert.strictEqual(view.savingsRate, "20%");
-    assert.strictEqual(view.uncategorizedCount, 3);
+describe("cashTotal", () => {
+  it("counts checking, savings and cash, not cards or investments", () => {
+    const accounts = [
+      { type: "checking", balanceValue: 1000 },
+      { type: "savings", balanceValue: 500 },
+      { type: "credit_card", balanceValue: -300 },
+      { type: "investment", balanceValue: 9000 },
+    ];
+    assert.strictEqual(cashTotal(accounts), 1500);
   });
+});
 
-  it("test_budget_card_is_the_empty_glance_when_summary_is_null", () => {
-    // Negative (not loaded / no month): a null summary yields "$0" spent with no budgeted/rate line and a
-    // zero uncategorized count — the empty glance, never a crash.
-    const view = budgetCardView(null);
-    assert.strictEqual(view.spent, "$0");
-    assert.strictEqual(view.budgeted, null);
-    assert.strictEqual(view.savingsRate, null);
-    assert.strictEqual(view.uncategorizedCount, 0);
+describe("wealthSplit", () => {
+  it("splits net worth into cash, invested and owed, owed as a positive number", () => {
+    const split = wealthSplit([
+      { type: "checking", balanceValue: 1000 },
+      { type: "savings", balanceValue: 500 },
+      { type: "investment", balanceValue: 2000 },
+      { type: "stock_plan", balanceValue: 300 },
+      { type: "credit_card", balanceValue: -400 },
+      { type: "loan", balanceValue: -100 },
+      { type: "other", balanceValue: 50 },
+    ]);
+    assert.deepStrictEqual(split, { net: 3350, cash: 1500, invested: 2300, owed: 500 });
   });
 });

@@ -1,14 +1,16 @@
 // Read-only MCP server (Model Context Protocol, Streamable HTTP, stateless JSON responses) so a self-hoster's
 // own AI client (Claude Desktop via mcp-remote, Claude Code, Cursor, VS Code, Codex) can answer money questions.
 // Mounted at POST /mcp behind the same guard as /api/*: the agent token from More -> Agent access, or nothing
-// when sign-in is off. Every tool is a read: the budget tools reuse BudgetStore (the numbers the app shows), the
-// rest are plain SELECTs. Nothing here writes, so a client can't change the ledger through MCP.
+// when sign-in is off. The budget tools reuse BudgetStore (the numbers the app shows), the rest are plain SELECTs.
+// The story_* tools are the only writes, and they write only the `story` table (Pitch 50): a client can add a
+// data story to the Stories page but can't change the ledger through MCP.
 
 import { Effect, Option, Schema } from "effect";
 import { SqlClient } from "effect/unstable/sql/SqlClient";
 import type { SqlError } from "effect/unstable/sql/SqlError";
 import { type HttpResult, result } from "../../http";
 import { BudgetStore } from "../budget/budget-store";
+import { StoryStore } from "../stories/stories-store";
 
 const SUPPORTED_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const SERVER_INFO = { name: "kumbara", version: "1.0.0" };
@@ -35,6 +37,10 @@ const SearchArgs = Schema.Struct({
   only: Schema.optional(Schema.Literals(["all", "uncategorized"])),
   limit: Schema.optional(Schema.Number),
 });
+
+const SpecArgs = Schema.Struct({ spec: Schema.Unknown, state: Schema.optional(Schema.Literals(["draft", "published"])) });
+const StoryIdArgs = Schema.Struct({ id: Schema.String });
+const UpdateArgs = Schema.Struct({ id: Schema.String, spec: Schema.optional(Schema.Unknown), state: Schema.optional(Schema.Literals(["draft", "published", "archived"])) });
 
 const monthProperty = { type: "string", description: "YYYY-MM. Defaults to the current month." };
 const readOnly = { readOnlyHint: true, openWorldHint: false };
@@ -89,6 +95,52 @@ const TOOLS = [
     inputSchema: { type: "object", properties: {} },
     annotations: readOnly,
   },
+  {
+    name: "story_catalog",
+    description:
+      "Read this before writing a data story for the Stories page: the storytelling guide, the spec's measures, " +
+      "dimensions, windows and link forms, and the household's category, merchant, account and person ids.",
+    inputSchema: { type: "object", properties: {} },
+    annotations: readOnly,
+  },
+  {
+    name: "story_preview",
+    description:
+      "Check a story spec without saving: returns every block's computed values and lint warnings (prose that " +
+      "disagrees with the data, topic titles, crowded frames). Fix the warnings, then call story_create.",
+    inputSchema: { type: "object", properties: { spec: { type: "object" } }, required: ["spec"] },
+    annotations: readOnly,
+  },
+  {
+    name: "story_create",
+    description: "Save a story spec to the Stories page. `state` is published (default) or draft. Returns the story id.",
+    inputSchema: {
+      type: "object",
+      properties: { spec: { type: "object" }, state: { type: "string", enum: ["draft", "published"] } },
+      required: ["spec"],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: "story_update",
+    description: "Replace a story's spec and/or change its state (draft, published, archived).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        spec: { type: "object" },
+        state: { type: "string", enum: ["draft", "published", "archived"] },
+      },
+      required: ["id"],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: "story_view",
+    description: "A saved story with every block's values, as the Stories page shows it.",
+    inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+    annotations: readOnly,
+  },
 ];
 
 const currentMonth = (now: string) => now.slice(0, 7);
@@ -98,6 +150,7 @@ const clamp = (value: number | undefined, fallback: number, max: number) =>
 const runTool = Effect.fn("Mcp.runTool")(function* (name: string, args: unknown, now: string) {
   const budget = yield* BudgetStore;
   const sql = yield* SqlClient;
+  const stories = yield* StoryStore;
   switch (name) {
     case "get_month_summary": {
       const { month } = yield* Schema.decodeUnknownEffect(MonthArgs)(args ?? {});
@@ -141,6 +194,22 @@ const runTool = Effect.fn("Mcp.runTool")(function* (name: string, args: unknown,
       return yield* sql`
         SELECT a.name, a.type, i.name AS institution
         FROM account a LEFT JOIN institution i ON i.id = a.institution_id ORDER BY a.name`;
+    case "story_catalog":
+      return yield* stories.catalog(now);
+    case "story_preview":
+      return yield* stories.preview(args ?? {}, now);
+    case "story_create": {
+      const { spec, state } = yield* Schema.decodeUnknownEffect(SpecArgs)(args ?? {});
+      return yield* stories.create({ spec, state: state ?? "published", author: "agent" }, now);
+    }
+    case "story_update": {
+      const { id, spec, state } = yield* Schema.decodeUnknownEffect(UpdateArgs)(args ?? {});
+      return yield* stories.update(id, { ...(spec === undefined ? {} : { spec }), ...(state === undefined ? {} : { state }) }, now);
+    }
+    case "story_view": {
+      const { id } = yield* Schema.decodeUnknownEffect(StoryIdArgs)(args ?? {});
+      return yield* stories.view(id, now);
+    }
     default:
       return { error: `Unknown tool ${name}.` };
   }
@@ -155,7 +224,7 @@ const rpcError = (id: string | number | undefined, code: number, message: string
 export const mcpRequest = (
   body: unknown,
   now: string,
-): Effect.Effect<HttpResult, SqlError, BudgetStore | SqlClient> =>
+): Effect.Effect<HttpResult, SqlError, BudgetStore | SqlClient | StoryStore> =>
   Effect.gen(function* () {
     const message = yield* Schema.decodeUnknownEffect(JsonRpcRequest)(body);
     if (message.id === undefined) return result(202, null);
@@ -175,6 +244,8 @@ export const mcpRequest = (
         const call = yield* Schema.decodeUnknownEffect(ToolCall)(message.params);
         const output = yield* runTool(call.name, call.arguments, now).pipe(
           Effect.catchTag("SchemaError", (error) => Effect.succeed({ error: `Bad arguments: ${error.message}` })),
+          Effect.catchTag("StorySpecInvalid", (error) => Effect.succeed({ error: "The spec has problems.", problems: error.errors })),
+          Effect.catchTag("StoryNotFound", (error) => Effect.succeed({ error: `No story ${error.story_id}.` })),
         );
         const failed = typeof output === "object" && output !== null && "error" in output;
         return reply(message.id, {

@@ -81,7 +81,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { useCoarsePointer } from "@/lib/use-coarse-pointer";
+import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { apiPost } from "@/lib/api";
 import { categoryCollection, type Category } from "@/lib/collections";
 import { compareCategoryOrder, sortByCategoryOrder } from "../../../domain/category-order";
@@ -131,7 +131,7 @@ export function ManageCategoriesDrawer({
   );
   const categories = useMemo(() => (data ?? []) as Category[], [data]);
 
-  const coarse = useCoarsePointer();
+  const coarse = usePhoneLayout();
   const [detail, setDetail] = useState<DetailPage>(null);
 
   // The delete-refused error lives HERE, not in the row: an optimistic delete unmounts the row before the
@@ -565,7 +565,7 @@ function IncomeAndActions({
   const priorMonth = shiftMonth(month, -1);
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface-raised/40 p-3">
+    <div className="flex flex-col gap-3 rounded-2xl bg-surface-raised p-3">
       <div>
         <div className="text-xs text-text-muted">Expected income</div>
         <div className="mt-1 flex items-center gap-2">
@@ -712,7 +712,7 @@ function BucketTargetEditor({
         )}
       </div>
       {overAllocated && (
-        <div className="flex items-center gap-1.5 text-xs tabular-nums text-amber-400">
+        <div className="flex items-center gap-1.5 text-xs tabular-nums text-warning">
           <TriangleAlert className="size-3.5 shrink-0" />
           <span>
             categories budget {usdCents(budgeted)}, over the {usdCents(target ?? 0)} target
@@ -793,7 +793,7 @@ function AddCategoryForm() {
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface-raised/40 p-3">
+    <div className="flex flex-col gap-2 rounded-2xl bg-surface-raised p-3">
       <span className="text-xs text-text-muted">Add a category</span>
       <div className="flex flex-wrap items-center gap-2">
         <Input
@@ -840,7 +840,7 @@ function AddCategoryForm() {
             type="checkbox"
             checked={manual}
             onChange={(event) => setManual(event.target.checked)}
-            className="size-3.5 accent-emerald-400"
+            className="size-3.5 accent-positive"
           />
           Enter the monthly amount by hand (401k, IRA)
         </label>
@@ -1057,7 +1057,7 @@ function CategoryManageRow({
         </DropdownMenu>
       </div>
       {error !== null && (
-        <p className="rounded-md bg-rose-500/10 px-2 py-1 text-xs text-rose-400">{error}</p>
+        <p className="rounded-md bg-negative/10 px-2 py-1 text-xs text-negative">{error}</p>
       )}
     </div>
   );
@@ -1340,7 +1340,7 @@ function CategoryDetailPage({
             Archive keeps history. Delete only works on unused categories.
           </p>
           {error !== null && (
-            <p className="rounded-md bg-rose-500/10 px-2 py-1 text-xs text-rose-400">{error}</p>
+            <p className="rounded-md bg-negative/10 px-2 py-1 text-xs text-negative">{error}</p>
           )}
         </div>
       </div>
@@ -1415,7 +1415,7 @@ function NewCategoryPage({ onBack }: { onBack: () => void }) {
               type="checkbox"
               checked={manual}
               onChange={(event) => setManual(event.target.checked)}
-              className="size-4 accent-emerald-400"
+              className="size-4 accent-positive"
             />
             Enter the monthly amount by hand (401k, IRA)
           </label>

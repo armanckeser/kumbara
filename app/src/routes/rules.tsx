@@ -10,6 +10,7 @@
 // The server's RulesStore owns the list, the counts and the undo (R2); this page renders them as sentences
 // (features/rules/describe.ts) with names joined from the streamed collections.
 
+import { PageHeader } from "@/app/page-header";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -145,20 +146,22 @@ function RulesPage() {
     } satisfies Record<View, number>;
   }, [rules]);
 
+  // Search and the state filter earn their place past a screenful of rules; the tabs once there is any.
+  const total = rules?.length ?? 0;
+
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-5 pb-32">
-      <header>
-        <h1 className="font-display text-2xl tracking-tight sm:text-3xl">Rules</h1>
-        <p className="mt-1 text-sm text-text-muted">
-          Everything Kumbara applies on its own. Pause stops a rule for new transactions; Delete also undoes it.
-          Paycheck rules are in{" "}
+      <PageHeader>
+        <p className="text-sm text-text-muted">
+          What Kumbara applies on its own. Paycheck rules are in{" "}
           <Link to="/budget" className="underline">
             Budget → Paychecks
           </Link>
           .
         </p>
-      </header>
+      </PageHeader>
 
+      {total > 8 && (
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-text-muted" />
@@ -182,7 +185,13 @@ function RulesPage() {
           <option value="paused">Paused only</option>
         </select>
       </div>
+      )}
 
+      {rules !== null && total === 0 && (
+        <p className="text-sm text-text-muted">No rules yet. Sorting a charge in To sort makes one.</p>
+      )}
+
+      {total > 0 && (
       <div className="flex gap-1 border-b border-border" role="tablist">
         {VIEWS.map((entry) => (
           <button
@@ -203,13 +212,16 @@ function RulesPage() {
           </button>
         ))}
       </div>
+      )}
 
       {error !== null && <p className="text-sm text-danger">{error}</p>}
       {note !== null && <p className="rounded-md bg-surface-raised/60 px-3 py-2 text-sm text-text-secondary">{note}</p>}
       {rules === null && error === null && <p className="text-sm text-text-muted">Loading…</p>}
 
-      {rules !== null && view === "categories" && (
+      {rules !== null && total > 0 && view === "categories" && (
         <CategoryRulesView
+          // A new search starts from the first screenful again.
+          key={needle}
           rules={rules.filter(isCategoryRule)}
           variesKeys={variesKeys}
           domainByKey={domainByKey}
@@ -220,7 +232,7 @@ function RulesPage() {
           actions={actions}
         />
       )}
-      {rules !== null && view !== "categories" && (
+      {rules !== null && total > 0 && view !== "categories" && (
         <FlatRulesView
           rules={rules.filter((rule) =>
             view === "transfers" ? rule._tag === "Transfer" : rule._tag === "AccountPair" || rule._tag === "AlwaysSpending",
@@ -249,6 +261,8 @@ interface MerchantGroup {
   readonly rules: ReadonlyArray<CategoryRule>;
 }
 
+const RULES_PAGE = 30;
+
 function CategoryRulesView({
   rules,
   variesKeys,
@@ -268,6 +282,7 @@ function CategoryRulesView({
   passesState: (rule: StandingRule) => boolean;
   actions: RuleActions;
 }) {
+  const [shown, setShown] = useState(RULES_PAGE);
   const groups = useMemo(() => {
     const byKey = new Map<string | null, CategoryRule[]>();
     for (const rule of rules) {
@@ -302,8 +317,9 @@ function CategoryRulesView({
     );
   }
   return (
+    <>
     <ul className="flex flex-col gap-3">
-      {groups.map((group) => (
+      {groups.slice(0, shown).map((group) => (
         <MerchantCard
           key={group.key ?? "any"}
           group={group}
@@ -314,6 +330,18 @@ function CategoryRulesView({
         />
       ))}
     </ul>
+    {/* Rules pile up by the thousand (every answer makes one), and drawing them all made a page tens of
+        thousands of elements tall. A screenful at a time; search reaches the rest. */}
+    {groups.length > shown && (
+      <button
+        type="button"
+        onClick={() => setShown((count) => count + RULES_PAGE)}
+        className="min-h-11 rounded-2xl bg-surface-raised text-sm text-text-secondary"
+      >
+        Show {Math.min(RULES_PAGE, groups.length - shown)} more of {groups.length - shown}
+      </button>
+    )}
+    </>
   );
 }
 

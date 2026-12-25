@@ -3,7 +3,7 @@ import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { Drawer as DrawerPrimitive } from "vaul"
 
 import { cn } from "@/lib/utils"
-import { useCoarsePointer } from "@/lib/use-coarse-pointer"
+import { usePhoneLayout } from "@/lib/use-phone-layout"
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
 
@@ -33,7 +33,7 @@ interface SheetRootProps {
 type SheetSlotProps = React.HTMLAttributes<HTMLElement> & { children?: React.ReactNode }
 
 function Sheet({ open, onOpenChange, children }: SheetRootProps) {
-  const coarse = useCoarsePointer()
+  const coarse = usePhoneLayout()
   return (
     <SheetVariantContext.Provider value={coarse}>
       {coarse ? (
@@ -109,8 +109,8 @@ function SheetContent({
             "fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] flex-col rounded-t-[10px] border-t bg-popover bg-clip-padding text-sm text-popover-foreground shadow-lg pb-[env(safe-area-inset-bottom)]"
           )}
         >
-          {/* Drag grabber — salvaged from the retired data-table drawer. */}
-          <div className="mx-auto mt-4 h-2 w-[100px] shrink-0 rounded-full bg-muted" />
+          {/* Drag grabber, in a shade that shows against the sheet (bg-muted is the sheet colour itself). */}
+          <div className="mx-auto mt-3 h-1.5 w-10 shrink-0 rounded-full bg-text-muted/50" />
           {/* overscroll-contain stops a scroll at the sheet's edge from chaining to the page behind it. */}
           <div className={cn("flex flex-1 flex-col gap-4 overflow-y-auto overscroll-contain", className)}>
             {children}

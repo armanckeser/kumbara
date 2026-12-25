@@ -3,7 +3,7 @@
 // The failures these guard: (1) a row with several confident candidates must show the top few IN THE
 // SERVER'S ORDER with a "More…" affordance for the rest — never a re-sorted or truncated-without-notice
 // strip; (2) a row with no candidate must show an EMPTY strip (hasMore false), so the card falls back to the
-// bare "Categorize…" and never renders a misleading empty chip row. Expected values are literals; the input
+// bare "Choose…" and never renders a misleading empty chip row. Expected values are literals; the input
 // is a fixed candidate list, never one recomputed by the ranker.
 
 import { describe, it, expect } from "vitest";
@@ -38,7 +38,7 @@ describe("cardChips", () => {
     expect(result.hasMore).toBe(false);
   });
 
-  it("returns an empty strip for a row with no confident candidate (bare Categorize… only)", () => {
+  it("returns an empty strip for a row with no confident candidate (bare Choose… only)", () => {
     // Negative case: no candidates must NOT render a hollow chip row or a spurious "More…".
     const result = cardChips([]);
     expect(result.chips).toEqual([]);

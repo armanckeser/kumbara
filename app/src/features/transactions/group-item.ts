@@ -67,6 +67,8 @@ export interface TransactionJoins {
   /** merchant_key -> the merchant's website domain (merchant.domain), so a row can show its logo. Absent =
    *  no merchant has one yet. */
   readonly domainByMerchantKey?: ReadonlyMap<string, string>;
+  /** transaction id -> the trip it was on ("Aspen, CO"), the server's verdict. Absent = not a trip. */
+  readonly tripByTxnId?: ReadonlyMap<string, string>;
 }
 
 /** The streamed paycheck reconciliation a group carries (Pitch 38): the server-computed status + the
@@ -316,6 +318,8 @@ export interface TransactionGroupItem extends Record<string, unknown> {
   readonly imported_payee: string | null;
   /** How many history legs this group has (drives the quiet "has history" dot). */
   readonly legCount: number;
+  /** The trip this charge was on ("Aspen, CO"), or null. */
+  readonly trip: string | null;
   /** An open transfer/refund link surfaced for a one-tap inline decision, or null. Drives the row's
    *  suggestion chip + action buttons and the "needs attention" grouping. */
   readonly suggestion: RowSuggestion | null;
@@ -400,6 +404,7 @@ export const toGroupItem = (group: TransactionGroup, joins: TransactionJoins): T
     description_raw: primary.description_raw,
     imported_payee: primary.imported_payee,
     legCount: group.legs.length,
+    trip: joins.tripByTxnId?.get(primary.id) ?? null,
     suggestion: pickSuggestion(
       group,
       joins.linksByTxnId,

@@ -25,7 +25,7 @@ import { SelectionFab } from "./selection-fab";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { useScrollDirection } from "@/lib/use-scroll-direction";
-import { useCoarsePointer } from "@/lib/use-coarse-pointer";
+import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { useFilter } from "./filter-context";
 import { ColumnVisibilityContext } from "./column-visibility-context";
 
@@ -187,7 +187,7 @@ export function DataTable<TData, TValue>({
   const [commandOpen, setCommandOpen] = useState(false);
   // On a phone the checkbox column stays out of the row until a long-press enters selection mode, so a
   // row leads with its face and name; a mouse keeps the checkboxes as the visible way in.
-  const coarse = useCoarsePointer();
+  const coarse = usePhoneLayout();
   const hideSelect = coarse && !selectionMode;
 
   const isGrouped = viewState.groupBy !== "none" && groupedItems.length > 0;
@@ -206,7 +206,8 @@ export function DataTable<TData, TValue>({
         groupId: group.groupId,
         label: group.label,
         count: group.items.length,
-        aggregate: group.aggregate ?? null,
+        // A group of one would repeat its only row's figure as its total.
+        aggregate: group.items.length > 1 ? (group.aggregate ?? null) : null,
       });
       items.push(...group.items);
     }

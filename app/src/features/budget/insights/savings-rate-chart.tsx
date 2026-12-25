@@ -62,7 +62,7 @@ export function SavingsRateChart({ history }: { history: ReadonlyArray<BudgetHis
             (current === null
               ? "text-text-muted"
               : meetsGoal
-                ? "text-emerald-400"
+                ? "text-positive"
                 : "text-text-primary")
           }
         >
@@ -71,7 +71,7 @@ export function SavingsRateChart({ history }: { history: ReadonlyArray<BudgetHis
         <div className="text-xs text-text-muted">
           goal {formatRate(targetPercent)}
           {current !== null && !meetsGoal ? (
-            <span className="ml-1 text-amber-400">
+            <span className="ml-1 text-warning">
               {formatRate(targetPercent - current)} to go
             </span>
           ) : null}
@@ -99,7 +99,9 @@ export function SavingsRateChart({ history }: { history: ReadonlyArray<BudgetHis
             y={targetPercent}
             stroke="var(--color-text-muted)"
             strokeDasharray="4 4"
-            label={{ value: "20%", position: "right", fill: "var(--color-text-muted)", fontSize: 11 }}
+            // Inside the plot: a label to the right of the line was clipped by the chart edge. The figure is in
+            // the headline ("goal 20.0%"), so the line only needs its name.
+            label={{ value: "goal", position: "insideTopRight", fill: "var(--color-text-muted)", fontSize: 11 }}
           />
           {/* trigger="click" so the exact monthly rate is reachable by TAP on mobile, not hover-only. */}
           <ChartTooltip

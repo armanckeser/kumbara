@@ -10,6 +10,7 @@ import { PgClient } from "@effect/sql-pg";
 import { SqlClient } from "effect/unstable/sql/SqlClient";
 import { withRollback } from "../test-support/with-rollback";
 import { BudgetStoreLayer } from "../budget/budget-store";
+import { StoryStoreLayer } from "../stories/stories-store";
 import { mcpRequest } from "./mcp";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -24,7 +25,10 @@ if (TEST_DATABASE_URL === undefined) {
     it.skip("requires TEST_DATABASE_URL", () => {});
   });
 } else {
-  const TestLayer = BudgetStoreLayer.pipe(Layer.provideMerge(PgClient.layer({ url: Redacted.make(TEST_DATABASE_URL) })));
+  const TestLayer = StoryStoreLayer.pipe(
+    Layer.provideMerge(BudgetStoreLayer),
+    Layer.provideMerge(PgClient.layer({ url: Redacted.make(TEST_DATABASE_URL) })),
+  );
 
   const seed = Effect.gen(function* () {
     const sql = yield* SqlClient;

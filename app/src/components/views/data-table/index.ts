@@ -1,5 +1,5 @@
 export { DataTable, createSelectColumn } from "./data-table";
-export { DataTableToolbar } from "./data-table-toolbar";
+export { DataTableToolbar, FilterButton } from "./data-table-toolbar";
 export { SelectionFab } from "./selection-fab";
 export { useLongPress, type LongPressHandlers } from "./use-long-press";
 export { FilterProvider, useFilter } from "./filter-context";

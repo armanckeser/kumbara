@@ -63,6 +63,15 @@ export async function apiPost<T = unknown>(path: string, body: unknown): Promise
   return res.json();
 }
 
+/** Fire-and-forget POST that survives the tab closing (sendBeacon posts text/plain, so no CORS preflight).
+ *  Never throws. The demo has no backend, so it sends nothing. */
+export function apiBeacon(path: string, body: string): void {
+  if (DEMO) return;
+  const url = `${API_URL}/api/${path}`;
+  const sent = typeof navigator.sendBeacon === "function" && navigator.sendBeacon(url, new Blob([body], { type: "text/plain" }));
+  if (!sent) void fetch(url, { method: "POST", body, keepalive: true, credentials: CREDENTIALS }).catch(() => undefined);
+}
+
 export async function apiPatch<T = unknown>(path: string, id: string, body: unknown): Promise<T> {
   if (DEMO) return demoWrite<T>();
   const res = await fetch(`${API_URL}/api/${path}/${id}`, {

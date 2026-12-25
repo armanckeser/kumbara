@@ -1,11 +1,13 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { currentMonth } from "@/lib/calendar";
+import { PageHeader } from "@/app/page-header";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { useLiveQuery } from "@tanstack/react-db";
 import { Banknote, ChevronLeft, ChevronRight, RefreshCw, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import { apiPost } from "../lib/api";
 import { transactionCollection, transactionLinkCollection } from "../lib/collections";
-import { Amount } from "../features/transactions/amount";
+import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -14,7 +16,6 @@ import { ManageCategoriesDrawer } from "../features/budget/manage-categories-dra
 import { IncomeSourcesDrawer } from "../features/budget/paychecks/income-sources-drawer";
 import { CategoryLinesSheet } from "../features/budget/category-lines-sheet";
 import { UNCATEGORIZED_CATEGORY_VALUE } from "../features/transactions/registry";
-import { InsightsSection } from "../features/budget/insights/insights-section";
 import {
   type BucketLine,
   type BucketName,
@@ -22,6 +23,7 @@ import {
   type CategoryLine,
   BUCKET_LABEL,
   bucketTargetHeadline,
+  variableRunway,
   budgetedTotals,
   daysInMonth,
   daysRemainingInMonth,
@@ -56,7 +58,6 @@ export const Route = createFileRoute("/budget")({
 // server summary; income + a category's envelope are the only inline edits (tap to edit). Rollup lives on the
 // server (R2); the board only aggregates already-decided display values (a sum, the class of a row count).
 
-const currentMonth = (): string => new Date().toISOString().slice(0, 7);
 
 const latestMonthWithData = (
   transactions: ReadonlyArray<{ posted_at: string | null; transacted_at: string | null; first_seen_at: string | null }>,
@@ -110,19 +111,20 @@ function BudgetPage() {
     <div>
       {/* Two rows: the page's own actions beside the title, then the month the board shows. Every button
           says what it does in words; only the month arrows and refresh are bare icons. */}
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="font-display text-2xl tracking-tight sm:text-3xl">Budget</h2>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setManagingCategories(true)}>
-            <SlidersHorizontal className="size-4" />
-            Categories
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setManagingPaychecks(true)}>
-            <Banknote className="size-4" />
-            Paychecks
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setManagingCategories(true)}>
+              <SlidersHorizontal className="size-4" />
+              Categories
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setManagingPaychecks(true)}>
+              <Banknote className="size-4" />
+              Paychecks
+            </Button>
+          </>
+        }
+      />
       <div className="mb-6 flex items-center gap-1">
         <Button variant="ghost" size="icon" aria-label="Previous month" onClick={() => setMonth((m) => shiftMonth(m, -1))}>
           <ChevronLeft className="size-4" />
@@ -150,7 +152,7 @@ function BudgetPage() {
       </div>
 
         {error !== null ? (
-          <div className="rounded-lg border border-dashed border-rose-500/40 p-10 text-center text-sm text-rose-400">
+          <div className="rounded-lg border border-dashed border-negative/40 p-10 text-center text-sm text-negative">
             Could not load the budget: {error}
           </div>
         ) : summary === null ? (
@@ -160,11 +162,7 @@ function BudgetPage() {
         ) : monthIsEmpty(summary) && latestMonth !== null && latestMonth !== month ? (
           <EmptyMonth latestMonth={latestMonth} onJump={() => setMonth(latestMonth)} />
         ) : (
-          <>
-            <BudgetBody summary={summary} month={month} onChanged={load} />
-            {/* The analytical layer beneath the operational board — trends + plan-vs-actual, collapsible. */}
-            <InsightsSection month={month} summary={summary} />
-          </>
+          <BudgetBody summary={summary} month={month} onChanged={load} />
         )}
 
         <ManageCategoriesDrawer
@@ -320,7 +318,7 @@ function BudgetBody({
 
   return (
     <div className="space-y-4">
-      <IncomeStrip summary={summary} month={month} daysLeft={daysLeft} categories={categoriesByBucket.get("income") ?? []} onChanged={onChanged} />
+      <IncomeStrip summary={summary} month={month} daysLeft={daysLeft} onChanged={onChanged} />
       <UncategorizedStrip summary={summary} month={month} onChanged={onChanged} />
       <div className="grid gap-4 sm:grid-cols-3">
         {(["needs", "wants"] as const).map((name) => {
@@ -394,20 +392,26 @@ function UncategorizedStrip({
   };
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/30 bg-amber-400/5 px-4 py-3">
-      <div className="text-sm text-text-secondary">
-        <span className="font-medium tabular-nums text-amber-400">{usdCents(parseFloat(total))}</span> across{" "}
-        {count} uncategorized {count === 1 ? "transaction isn't" : "transactions aren't"} in these buckets
-      </div>
-      <div className="flex items-center gap-1">
-        <Button variant="ghost" size="sm" onClick={review}>
-          Review
-        </Button>
+    // The same quiet row as Today's "to sort": a dot, what it is, and the way in. Not a warning banner —
+    // unsorted money is routine, and the buckets above are still right about everything else.
+    <div className="flex items-center gap-1 rounded-2xl bg-surface-raised py-1 pr-1 pl-4">
+      <button type="button" onClick={review} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left">
+        <span className="size-2 shrink-0 rounded-full bg-warning" aria-hidden />
+        <span className="min-w-0 flex-1 py-1.5">
+          <span className="block truncate">
+            <span className="tabular-nums">{usdCents(Math.abs(parseFloat(total)))}</span> not in a category
+          </span>
+          <span className="block text-sm text-text-muted">
+            {count} {count === 1 ? "charge" : "charges"}
+          </span>
+        </span>
+      </button>
+      <div className="flex shrink-0 items-center">
         <Popover open={sweepOpen} onOpenChange={setSweepOpen}>
           <PopoverTrigger
             render={
-              <Button variant="secondary" size="sm" disabled={sweeping}>
-                {sweeping ? "Sweeping…" : "Sweep into…"}
+              <Button variant="ghost" size="sm" disabled={sweeping} className="text-text-secondary">
+                {sweeping ? "Moving…" : "Move all…"}
               </Button>
             }
           />
@@ -437,21 +441,16 @@ function IncomeStrip({
   summary,
   month,
   daysLeft,
-  categories,
   onChanged,
 }: {
   summary: BudgetSummary;
   month: string;
   daysLeft: number;
-  categories: ReadonlyArray<CategoryLine>;
   onChanged: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(summary.expectedIncome ?? "");
   useEffect(() => setDraft(summary.expectedIncome ?? ""), [summary.expectedIncome]);
-  // The allocation line defaults to the budgeted figure; tapping it flips to "left to allocate" (the
-  // income denominator is already shown large above, so restating it here was just noise — #18).
-  const [showLeftToAllocate, setShowLeftToAllocate] = useState(false);
 
   const expected = summary.expectedIncome === null ? null : parseFloat(summary.expectedIncome);
 
@@ -479,118 +478,74 @@ function IncomeStrip({
   const monthClosed = daysLeft === 0;
   const budgetedFace = monthClosed ? (
     <span>
-      <span className="tabular-nums text-text-primary">{usdCents(totalSpent(summary))}</span> spent of{" "}
-      <span className="tabular-nums text-text-muted">{usdCents(totals.budgetedFromCategories)}</span> budgeted
+      <span className="tabular-nums text-text-secondary">{usdCents(totalSpent(summary))}</span> spent of{" "}
+      {usdCents(totals.budgetedFromCategories)} budgeted
     </span>
   ) : (
     <span>
-      Budgeted <span className="tabular-nums text-text-primary">{usdCents(totals.budgetedFromCategories)}</span>
+      <span className="tabular-nums text-text-secondary">{usdCents(totals.budgetedFromCategories)}</span> budgeted
     </span>
   );
 
   // 401k / retirement is no longer a first-class income-strip field (Pitch 13) — it is an ordinary
   // manual-actual savings category, edited on the Savings card like any other savings line.
+  // One figure (what came in) and one line (what was expected, what is budgeted, what is left to give a
+  // job). The income sources themselves live under Paychecks.
+  const allocation =
+    totals.income <= 0 ? null : totals.leftToAllocate >= 0.005 ? (
+      <span>
+        {" "}
+        · <span className="tabular-nums text-positive">{usdCents(totals.leftToAllocate)}</span> left to allocate
+      </span>
+    ) : totals.leftToAllocate <= -0.005 ? (
+      <span>
+        {" "}
+        · <span className="tabular-nums text-negative">{usdCents(-totals.leftToAllocate)}</span> over income
+      </span>
+    ) : null;
+
   return (
-    <div className="rounded-xl border border-border bg-surface-raised/40 p-5">
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div>
-          <div className="text-xs text-text-muted">Expected income</div>
-          {editing ? (
-            <div className="mt-1 flex items-center gap-1">
-              <span className="text-text-muted">$</span>
-              <Input
-                inputMode="decimal"
-                autoFocus
-                placeholder="0.00"
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                onBlur={() => void commit()}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") event.currentTarget.blur();
-                  if (event.key === "Escape") setEditing(false);
-                }}
-                className="h-9 w-36 tabular-nums"
-              />
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              title="Edit expected income"
-              className="mt-2 rounded text-2xl font-display tabular-nums text-text-primary underline-offset-4 hover:underline"
-            >
-              {expected === null ? "Set income" : usdCents(expected)}
-            </button>
-          )}
-        </div>
-        <div>
-          <div className="text-xs text-text-muted">Detected income</div>
-          <div className="mt-2 text-2xl font-display tabular-nums text-emerald-400">
-            <Amount value={parseFloat(summary.detectedIncome)} style="color" />
-          </div>
-        </div>
+    <div className="rounded-2xl bg-surface-raised p-5">
+      <div className="text-xs text-text-muted">Income this month</div>
+      <div className="mt-1 font-display text-2xl tabular-nums text-text-primary">
+        <Money value={parseFloat(summary.detectedIncome)} />
       </div>
-
+      <div className="mt-1 text-sm text-text-muted">
+        {editing ? (
+          <span className="flex items-center gap-1">
+            <span>$</span>
+            <Input
+              inputMode="decimal"
+              autoFocus
+              placeholder="0.00"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onBlur={() => void commit()}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+                if (event.key === "Escape") setEditing(false);
+              }}
+              className="h-8 w-32 tabular-nums"
+            />
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            title="Edit expected income"
+            className="rounded underline-offset-4 hover:underline"
+          >
+            {expected === null ? "Set expected income" : <>of {usdCents(expected)} expected</>}
+          </button>
+        )}
+      </div>
       {hasBudget && (
-        <div className="mt-4 border-t border-border pt-3 text-sm text-text-secondary">
-          {/* One compact figure, tap to flip. Default face is "Budgeted $X"; the allocation status
-              (left / over / fully) is one tap away instead of always-on text that restated income (#18).
-              When there's no income to allocate against, only the budgeted figure is meaningful, so the
-              line is plain (non-toggling). */}
-          {totals.income > 0 ? (
-            <button
-              type="button"
-              onClick={() => setShowLeftToAllocate((shown) => !shown)}
-              aria-label="Toggle between budgeted total and left to allocate"
-              className="inline-flex items-baseline gap-1.5 rounded text-left underline-offset-4 hover:underline"
-            >
-              {showLeftToAllocate ? (
-                totals.leftToAllocate >= 0.005 ? (
-                  <span>
-                    <span className="tabular-nums text-emerald-400">{usdCents(totals.leftToAllocate)}</span> left
-                    to allocate
-                  </span>
-                ) : totals.leftToAllocate <= -0.005 ? (
-                  <span>
-                    <span className="tabular-nums text-rose-400">{usdCents(-totals.leftToAllocate)}</span> over
-                    income
-                  </span>
-                ) : (
-                  <span className="text-text-muted">fully allocated</span>
-                )
-              ) : (
-                budgetedFace
-              )}
-            </button>
-          ) : (
-            budgetedFace
-          )}
+        <div className="mt-0.5 text-sm text-text-muted">
+          {budgetedFace}
+          {allocation}
         </div>
-      )}
-
-      {categories.length > 0 && (
-        <ul className="mt-4 space-y-2 border-t border-border pt-3">
-          {categories.map((category) => (
-            <IncomeRow key={category.category_id} category={category} month={month} />
-          ))}
-        </ul>
       )}
     </div>
-  );
-}
-
-/** One income source row: name + its detected inflow this month (deep-links to the source's transactions).
- *  No target, no pace, no colour rule — income is the denominator, never "over" or "under". */
-function IncomeRow({ category, month }: { category: CategoryLine; month: string }) {
-  const navigate = useNavigate();
-  return (
-    <li className="flex items-center justify-between gap-2 text-xs">
-      <span className="truncate text-text-secondary">
-        {category.icon !== null && <span aria-hidden>{category.icon} </span>}
-        {category.name}
-      </span>
-      <CategorySpend category={category} month={month} navigate={navigate} colorClass="text-emerald-400/90" />
-    </li>
   );
 }
 
@@ -687,30 +642,13 @@ function SpendBucketCard({
 
   const envelopeVariableTarget = parseFloat(line.variableTarget);
   const fixedTarget = parseFloat(line.fixedTarget);
-  const variableSpent = variableRows.reduce((sum, category) => sum + parseFloat(category.actual), 0);
   const fixedSpent = fixedRows.reduce((sum, category) => sum + parseFloat(category.actual), 0);
+  const runway = variableRunway(line, categories, month, daysLeft);
 
-  // Over-allocation: the sum of category envelopes exceeds the bucket's own target. Only surfaced when OVER
-  // (assigning fewer dollars than the target is fine); a quiet icon, numbers on hover — no prose on the face.
+  // Over-allocation: the sum of category envelopes exceeds the bucket's own target. Only surfaced when OVER.
   const bucketTarget = line.target === null ? null : parseFloat(line.target);
   const budgeted = parseFloat(line.budgetedFromCategories);
   const overAllocated = bucketTarget !== null && budgeted - bucketTarget >= 0.01;
-
-  // Runway fallback: before any category envelope is set, the bucket's OWN 50/30/20 target IS the budget —
-  // show it as the runway instead of "no budget set" (the setup the user did on an empty month must be
-  // visible). Once envelopes exist, they drive the variable runway as before.
-  const noEnvelopesYet = budgeted === 0 && bucketTarget !== null && bucketTarget > 0;
-  const variableTarget = noEnvelopesYet ? bucketTarget : envelopeVariableTarget;
-  // When we fall back to the bucket target, remaining/pace must key off THAT target, not the (null/envelope)
-  // wire values — recompute so the runway, colour, and pace marker all agree with what's shown.
-  const variableRemaining = noEnvelopesYet
-    ? variableSpent - bucketTarget
-    : line.remaining === null
-      ? null
-      : parseFloat(line.remaining);
-  const variableOverPace = noEnvelopesYet
-    ? variableSpent > bucketTarget * (1 - daysLeft / daysInMonth(month))
-    : line.overPace;
 
   // The header leads with just the bucket's TOTAL spent (variable + fixed) — the one at-a-glance number.
   // Percent + target used to sit here too; they now live inside the budgeted reveal so the header reads
@@ -720,7 +658,7 @@ function SpendBucketCard({
   const headline = `${bucketSpentText} spent`;
 
   return (
-    <div className="flex flex-col rounded-xl border border-border bg-surface-raised/40 p-5">
+    <div className="flex flex-col rounded-2xl bg-surface-raised p-5">
       <BucketHeader label={BUCKET_LABEL[line.bucket]} headline={headline}>
         {budgeted > 0 && (
           <BucketBudgetedReveal
@@ -740,7 +678,7 @@ function SpendBucketCard({
                 <button
                   type="button"
                   aria-label="Over-allocated — tap for details"
-                  className="-my-1 inline-flex min-h-6 min-w-6 items-center justify-center text-amber-400"
+                  className="-my-1 inline-flex min-h-6 min-w-6 items-center justify-center text-warning"
                 >
                   <TriangleAlert className="size-3.5" />
                 </button>
@@ -754,10 +692,10 @@ function SpendBucketCard({
       </BucketHeader>
 
       <VariableGroup
-        target={variableTarget}
-        spent={variableSpent}
-        remaining={variableRemaining}
-        overPace={variableOverPace}
+        target={runway.target}
+        spent={runway.spent}
+        remaining={runway.remaining}
+        overPace={runway.overPace}
         bucketFill={line.bucket}
         daysLeft={daysLeft}
         rows={variableRows}
@@ -775,7 +713,7 @@ function SpendBucketCard({
 const BUCKET_FILL: Record<BucketName, string> = {
   needs: "bg-sky-400",
   wants: "bg-violet-400",
-  savings: "bg-emerald-400",
+  savings: "bg-positive",
 };
 
 /** The variable group: the runway lives here (daily pacing is only actionable for flexible spend). Header is
@@ -808,7 +746,7 @@ function VariableGroup({
   // Colour keys on the group's own spend-vs-its-target, using the bucket's pace signal as a proxy for "ahead".
   const status = paceStatus(hasTarget ? spent - target : null, overPace);
   const statusColor =
-    status === "over" ? "text-rose-400" : status === "ahead" ? "text-amber-400" : "text-text-primary";
+    status === "over" ? "text-negative" : status === "ahead" ? "text-warning" : "text-text-primary";
   const fillPercent = hasTarget ? Math.min(100, (spent / target) * 100) : 0;
   const pacePercent = daysLeftFractionFill(daysLeft, month);
 
@@ -846,7 +784,7 @@ function VariableGroup({
           <div
             className={cn(
               "h-full rounded-full",
-              status === "over" ? "bg-rose-400" : status === "ahead" ? "bg-amber-400" : BUCKET_FILL[bucketFill],
+              status === "over" ? "bg-negative" : status === "ahead" ? "bg-warning" : BUCKET_FILL[bucketFill],
             )}
             style={{ width: `${fillPercent}%` }}
           />
@@ -948,34 +886,24 @@ function SavingsCard({
   const percentOfGoal = goal !== null && goal > 0 ? Math.round((saved / goal) * 100) : null;
   const afterTaxRatePercent =
     summary.savingsRateAfterTax === null ? null : Math.round(summary.savingsRateAfterTax * 100);
-  const grossRatePercent =
-    summary.savingsRateGross === null ? null : Math.round(summary.savingsRateGross * 100);
   const met = goal !== null && saved >= goal && goal > 0;
   const fillPercent = goal !== null && goal > 0 ? Math.min(100, (saved / goal) * 100) : 0;
 
   return (
-    <div className="flex flex-col rounded-xl border border-border bg-surface-raised/40 p-5">
+    <div className="flex flex-col rounded-2xl bg-surface-raised p-5">
       <BucketHeader label={BUCKET_LABEL.savings} headline={bucketTargetHeadline(line)} />
-      <div className={cn("mt-3 text-2xl font-display tabular-nums", met ? "text-emerald-400" : "text-text-primary")}>
+      <div className={cn("mt-3 text-2xl font-display tabular-nums", met ? "text-positive" : "text-text-primary")}>
         {usdCents(saved)} saved
       </div>
-      {/* Progress toward the goal (the goal dollar itself now lives on the header) — ALWAYS saved/goal, the
-          same fraction the fill bar below renders. The savings RATE (saved/grossIncome) is a different
-          number and gets its own line so the two are never conflated (issue #22). */}
+      {/* One line: progress toward the goal (saved/goal, the same fraction as the bar) and the savings rate
+          against take-home. Each names its own denominator so neither reads as the other (issue #22). */}
       <div className="mt-0.5 text-xs text-text-muted">
         {goal === null ? "no goal set" : percentOfGoal !== null ? `${percentOfGoal}% of goal` : "toward goal"}
+        {afterTaxRatePercent !== null && ` · ${afterTaxRatePercent}% of take-home`}
       </div>
-      {/* The two rates, side by side and each named by its own denominator, so neither can be read as the
-          other. They differ only when taxes or pre-tax saving exist. */}
-      {afterTaxRatePercent !== null && (
-        <div className="text-xs text-text-muted">
-          {afterTaxRatePercent}% of take-home
-          {grossRatePercent !== null && ` · ${grossRatePercent}% of gross`}
-        </div>
-      )}
       {goal !== null && goal > 0 && (
         <div className="mt-3 h-2 rounded-full bg-surface-overlay">
-          <div className="h-full rounded-full bg-emerald-400" style={{ width: `${fillPercent}%` }} />
+          <div className="h-full rounded-full bg-positive" style={{ width: `${fillPercent}%` }} />
         </div>
       )}
 
@@ -984,8 +912,14 @@ function SavingsCard({
       {/* The partition, top to bottom. Every line is a level of one identity, so the arithmetic always
           closes: gross − taxes − pre-tax saving = take-home; take-home − needs − wants − unbudgeted = saved.
           Deductions are shown as negatives so the column reads as the subtraction it is. */}
-      <div className="mt-4 border-t border-border pt-3">
-        <span className="text-xs text-text-muted/70">Where the money went</span>
+      {saved < 0 && (
+        <p className="mt-2 text-[11px] text-warning">You spent more than you took home this month.</p>
+      )}
+      {/* The arithmetic behind "saved", one tap away: most months the number is enough. */}
+      <details className="group mt-4 border-t border-border pt-3">
+        <summary className="cursor-pointer list-none text-xs text-text-muted hover:text-text-secondary">
+          How this adds up <span className="inline-block transition-transform group-open:rotate-90">›</span>
+        </summary>
         <ul className="mt-2 space-y-2">
           <SavingsBreakdownRow label="Gross income" value={breakdown.gross} />
           {breakdown.taxes > 0 && <SavingsBreakdownRow label="Taxes" value={-breakdown.taxes} />}
@@ -1009,12 +943,7 @@ function SavingsCard({
             With pre-tax saving, {usdCents(breakdown.totalSaved)} was set aside in total.
           </p>
         )}
-        {saved < 0 && (
-          <p className="mt-2 text-[11px] text-amber-400">
-            You spent more than you took home this month.
-          </p>
-        )}
-      </div>
+      </details>
 
       {categories.length > 0 && (
         <ul className="mt-4 space-y-2 border-t border-border pt-3">
@@ -1153,7 +1082,7 @@ function VariableRow({
         {category.name}
       </span>
       <span className="flex shrink-0 items-center gap-1">
-        <CategorySpend category={category} month={month} navigate={navigate} colorClass={over ? "text-rose-400" : "text-text-secondary"} />
+        <CategorySpend category={category} month={month} navigate={navigate} colorClass={over ? "text-negative" : "text-text-secondary"} />
         <EnvelopeEditor category={category} month={month} onChanged={onChanged} />
       </span>
     </li>
@@ -1177,12 +1106,12 @@ function FixedRow({
   return (
     <li className="flex items-center justify-between gap-2 text-xs">
       <span className="flex items-center gap-1 truncate text-text-secondary">
-        {changed && <span className="text-amber-400">⚠</span>}
+        {changed && <span className="text-warning">⚠</span>}
         {category.icon !== null && <span aria-hidden>{category.icon}</span>}
         {category.name}
       </span>
       <span className="flex shrink-0 items-center gap-1">
-        <CategorySpend category={category} month={month} navigate={navigate} colorClass={changed ? "text-amber-400" : "text-text-secondary"} />
+        <CategorySpend category={category} month={month} navigate={navigate} colorClass={changed ? "text-warning" : "text-text-secondary"} />
         <EnvelopeEditor category={category} month={month} onChanged={onChanged} />
       </span>
     </li>

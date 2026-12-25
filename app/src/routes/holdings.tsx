@@ -26,7 +26,7 @@ import {
 import { effectiveBalance } from "../../domain/account";
 import { PositionDetailSheet } from "../features/investments/position-detail";
 import { EquityGrantRow, EquityTrancheRow } from "../../domain/equity";
-import { Amount } from "../features/transactions/amount";
+import { Money } from "@/components/money";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { StockPlanSection, StockPlanSetupCard } from "../features/investments/stock-plan";
@@ -179,14 +179,18 @@ function HoldingsPage() {
           <h2 className="truncate font-display text-2xl tracking-tight sm:text-3xl">
             {account?.name ?? "Holdings"}
           </h2>
-          <p className="text-xs text-text-muted">Positions</p>
+          {/* The account's value rides under its name, so the header is one block, not a figure adrift. */}
+          <p className="text-sm text-text-muted">
+            {!hasStockPlan && holdings.length > 0 ? (
+              <>
+                <Money value={totalMarketValue} whole /> in {holdings.length}{" "}
+                {holdings.length === 1 ? "position" : "positions"}
+              </>
+            ) : (
+              "Positions"
+            )}
+          </p>
         </div>
-        {!hasStockPlan && holdings.length > 0 && (
-          <div className="ml-auto text-right">
-            <div className="text-xs text-text-muted">Market value</div>
-            <Amount value={totalMarketValue} className="text-lg font-medium" />
-          </div>
-        )}
         {offerHoldingEntry && !addingPosition && (
           <Button variant="outline" size="sm" className="ml-auto" onClick={() => setAddingPosition(true)}>
             <Plus className="mr-1 size-4" /> Add position
@@ -217,10 +221,10 @@ function HoldingsPage() {
             <thead>
               <tr className="border-b border-border text-left text-xs text-text-muted">
                 <th className="px-3 py-2 font-medium">Position</th>
-                <th className="px-3 py-2 text-right font-medium">Shares</th>
+                <th className="hidden px-3 py-2 text-right font-medium sm:table-cell">Shares</th>
                 <th className="hidden px-3 py-2 text-right font-medium sm:table-cell">Cost basis</th>
                 <th className="px-3 py-2 text-right font-medium">Market value</th>
-                <th className="px-3 py-2 text-right font-medium">Gain / loss</th>
+                <th className="hidden px-3 py-2 text-right font-medium sm:table-cell">Gain / loss</th>
               </tr>
             </thead>
             <tbody>
@@ -334,8 +338,8 @@ function HoldingRowView({
   const gainColor = !gainLoss.known
     ? "text-text-muted"
     : (gainLoss.absolute ?? 0) >= 0
-      ? "text-emerald-400"
-      : "text-rose-400";
+      ? "text-positive"
+      : "text-negative";
 
   // Only a MANUALLY-authored row (sfin_holding_id NULL) is editable here — a feed-owned row is
   // overwritten on the next sync, so hand-editing it in the UI would just be fought and lost.
@@ -377,7 +381,7 @@ function HoldingRowView({
             <Button
               variant="ghost"
               size="sm"
-              className="text-rose-400"
+              className="text-negative"
               onClick={() => holdingCollection.delete(holding.id)}
             >
               <Trash2 className="size-4" />
@@ -393,12 +397,18 @@ function HoldingRowView({
       className={cn("border-b border-border/50", onInspect !== undefined && "cursor-pointer hover:bg-surface-overlay/40")}
       onClick={onInspect}
     >
-      <td className="px-3 py-2">
+      {/* w-full + max-w-0: the name cell takes the slack and truncates instead of widening the table. */}
+      <td className="w-full max-w-0 px-3 py-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <div className="min-w-0">
             <div className="truncate font-medium text-text-primary">{holding.symbol ?? "—"}</div>
-            {holding.description !== null && (
-              <div className="truncate text-xs text-text-muted">{holding.description}</div>
+            {/* A phone has room for two figures a row, so shares move under the name and the gain under
+                the value instead of pushing the table past the screen's edge. */}
+            {(holding.description !== null || holding.shares !== null) && (
+              <div className="truncate text-xs text-text-muted">
+                {holding.shares !== null && <span className="sm:hidden">{holding.shares} sh · </span>}
+                {holding.description}
+              </div>
             )}
           </div>
           {editable && isManual && (
@@ -417,24 +427,30 @@ function HoldingRowView({
           )}
         </div>
       </td>
-      <td className="px-3 py-2 text-right tabular-nums">
+      <td className="hidden px-3 py-2 text-right tabular-nums sm:table-cell">
         {holding.shares === null ? "—" : holding.shares}
       </td>
       <td className="hidden px-3 py-2 text-right sm:table-cell">
         {holding.cost_basis === null ? (
           <span className="text-text-muted">—</span>
         ) : (
-          <Amount value={Number(holding.cost_basis)} />
+          <Money value={Number(holding.cost_basis)} />
         )}
       </td>
       <td className="px-3 py-2 text-right">
         {heldMarketValue === null ? (
           <span className="text-text-muted">—</span>
         ) : (
-          <Amount value={Number(heldMarketValue)} />
+          <Money value={Number(heldMarketValue)} />
+        )}
+        {gainLoss.known && gainLoss.percent !== null && (
+          <div className={cn("text-xs tabular-nums sm:hidden", gainColor)}>
+            {gainLoss.percent >= 0 ? "+" : ""}
+            {(gainLoss.percent * 100).toFixed(1)}%
+          </div>
         )}
       </td>
-      <td className={cn("px-3 py-2 text-right tabular-nums", gainColor)}>
+      <td className={cn("hidden px-3 py-2 text-right tabular-nums sm:table-cell", gainColor)}>
         {!gainLoss.known || gainLoss.absolute === null ? (
           "—"
         ) : (

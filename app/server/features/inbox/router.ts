@@ -16,3 +16,10 @@ export const inboxContextRequest = (body: unknown): Effect.Effect<HttpResult, Sq
       Effect.succeed(result(400, { error: "invalid inbox-context request", detail: error.message })),
     ),
   );
+
+/** The trip each ledger row was on, if any. */
+export const tripsRequest = (): Effect.Effect<HttpResult, SqlError, InboxStore> =>
+  Effect.gen(function* () {
+    const store = yield* InboxStore;
+    return result(200, yield* store.trips());
+  });

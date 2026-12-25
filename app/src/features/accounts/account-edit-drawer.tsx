@@ -23,7 +23,7 @@ import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { accountCollection, institutionCollection, institutionLabel, type Account } from "../../lib/collections";
 import { effectiveBalance, isBalanceOverridden } from "../../../domain/account";
-import { Amount } from "../transactions/amount";
+import { Money } from "@/components/money";
 import {
   ACCOUNT_TYPE_LABELS,
   SETTABLE_ACCOUNT_TYPES,
@@ -36,7 +36,7 @@ import {
 import { AccountDeleteDialog } from "./account-delete-dialog";
 
 /** A read-only field row: label above, static value below. Used for provider-owned columns. The value is
- *  a node so money fields can pass the shared <Amount> (styled per amount_style) and dates a plain span. */
+ *  a node so money fields can pass the shared <Money> (styled per amount_style) and dates a plain span. */
 function ReadOnlyField({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-col gap-1 text-sm">
@@ -52,7 +52,7 @@ function ReadOnlyMoney({ value }: { value: string | null }) {
   if (value === null || value.trim().length === 0) return <span className="text-text-muted">—</span>;
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) return <span className="font-mono">{value}</span>;
-  return <Amount value={parsed} className="inline-block" />;
+  return <Money value={parsed} className="inline-block" />;
 }
 
 export function AccountEditDrawer({
@@ -220,7 +220,7 @@ export function AccountEditDrawer({
               <span className="flex items-center gap-2 text-sm text-text-secondary">
                 Manual balance override
                 {overridden && (
-                  <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-500">
+                  <span className="rounded-full bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-warning">
                     manually set
                   </span>
                 )}
@@ -237,7 +237,7 @@ export function AccountEditDrawer({
                 {effective !== null ? (
                   <>
                     {" "}
-                    (currently <Amount value={Number(effective)} className="inline-block" />)
+                    (currently <Money value={Number(effective)} className="inline-block" />)
                   </>
                 ) : null}
                 .

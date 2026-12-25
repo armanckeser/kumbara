@@ -32,7 +32,8 @@ This app is built with the `agent-first-apps` skill. Read `VISION.md` before any
   `runtime.prod.ts`) against a LOCAL/synthetic DB is fine — that touches no real data. The rule is
   about what the agent READS, not which files it may edit or which code path it may exercise offline.
   **"Personal Claude"** means a session running locally on the user's own machine — `$HOME` is
-  `/home/youruser` (this WSL box) or `claude-personal` — rather than a cloud/shared/CI agent
+  `/home/youruser` (this WSL box), `C:\Users\youruser` (the user's Windows PC, confirmed by the user
+  2026-12-11) or `claude-personal` — rather than a cloud/shared/CI agent
   context whose transcripts leave that machine. A session that matches may query the live Pi
   (its API, its DB, its Electric shapes) and act on real financial data. If the session is running
   anywhere else (cloud sandbox, CI, a teammate's box), it stays bound by the never-read restriction

@@ -24,6 +24,7 @@
 // wrapper) below: the Dialog host already pads via DialogContent, the Sheet pane host pads itself like
 // every other pane, and the two amounts of padding differ — so the padding decision belongs to the host.
 
+import { localIsoDate } from "@/lib/calendar";
 import { useMemo, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -51,7 +52,7 @@ function toSignedAmount(magnitude: string, direction: Direction): string | null 
   return signed.toFixed(2);
 }
 
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
+const todayIso = (): string => localIsoDate();
 
 /** The fields<->category-picker local pane — a plain content swap, never a Popover (see file header). */
 type FormPane = "fields" | "category";
@@ -173,7 +174,7 @@ export function AddTransactionForm({
       </label>
 
       {providerWarning && (
-        <p className="rounded-md bg-amber-400/10 px-3 py-2 text-xs text-amber-400">
+        <p className="rounded-md bg-warning/10 px-3 py-2 text-xs text-warning">
           Synced account. If the bank sends this too, it will show up twice.
         </p>
       )}

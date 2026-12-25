@@ -79,5 +79,10 @@ const slugify = (value: string): string => value.toLowerCase().replace(/[^a-z0-9
  */
 export const merchantKeySubtitle = (displayName: string, merchantKey: string | null): string | null => {
   if (merchantKey === null || merchantKey.trim().length === 0) return null;
-  return slugify(merchantKey) === slugify(displayName) ? null : merchantKey;
+  // The key is the whole title or its leading words: it only echoes what the title already says.
+  const words = (value: string) => value.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 0);
+  const key = words(merchantKey);
+  const title = words(displayName);
+  const leading = key.every((word, index) => title[index] === word);
+  return slugify(merchantKey) === slugify(displayName) || leading ? null : merchantKey;
 };

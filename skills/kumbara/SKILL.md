@@ -19,7 +19,7 @@ conversation.
 1. Ask for the address of their Kumbara, for example `http://my-server:8080`.
 2. Check whether sign-in is on: `curl -s -o /dev/null -w '%{http_code}' <address>/api/budget`.
    `200` means no token is needed. `401` means Kumbara needs the instance's agent token. Ask the user to
-   open Kumbara, tap **More → Agent access → Copy setup**, and paste the two lines (`KUMBARA_URL` and
+   open Kumbara, tap the gear on Today, then **Agent access → Copy setup**, and paste the two lines (`KUMBARA_URL` and
    `KUMBARA_TOKEN`) into the terminal or wherever you keep environment variables.
    Older versions without that menu: the token is `AGENT_API_TOKEN` in Kumbara's `.env`, or with the standard
    compose stack `docker compose -p kumbara exec postgres psql -U postgres -d app -tAc "SELECT value FROM instance_secret WHERE key = 'agent_api_token'"`.

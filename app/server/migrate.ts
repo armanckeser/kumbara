@@ -54,6 +54,8 @@ import migration0280 from "./migrations/0280_instance_secret";
 import migration0290 from "./migrations/0290_merchant_domain";
 import migration0300 from "./migrations/0300_merchant_domain_checked";
 import migration0310 from "./migrations/0310_merchant_domain_source";
+import migration0320 from "./migrations/0320_story";
+import migration0330 from "./migrations/0330_usage_events";
 
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgresql://postgres:password@localhost:5433/app";
 
@@ -156,6 +158,10 @@ export const loader = PgMigrator.fromRecord({
   "300_merchant_domain_checked": migration0300,
   // merchant.domain_source — user / kb / descriptor / guess, so the lookup can redo only its own. Above the mark (300).
   "310_merchant_domain_source": migration0310,
+  // story — agent-written data stories (Pitch 50). Above the mark (310).
+  "320_story": migration0320,
+  // usage_events — what the user did in the app (page views), for the weekly /dogfood pass. Above the mark (320).
+  "330_usage_events": migration0330,
 });
 
 const program = PgMigrator.run({ loader }).pipe(

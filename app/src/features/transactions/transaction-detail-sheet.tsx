@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { Face } from "@/components/merchant-face";
+import { useOpenSheet } from "@/app/entity-sheet";
 import { brandDomain } from "../brands/brand-domains";
 import { type TransactionGroup, netAmount } from "../../../domain/transaction";
 import { paycheckFlow } from "../../../domain/paycheck";
@@ -20,7 +21,7 @@ import { useLiveQuery } from "@tanstack/react-db";
 import { WhyPanel } from "../rules/why-panel";
 import { useRuleNames } from "../rules/use-rule-names";
 import type { PaycheckReconciliation, RelatedTransaction } from "./group-item";
-import { Amount } from "./amount";
+import { Flow } from "@/components/money";
 import { CategoryPicker } from "./category-picker";
 import { apiPost, apiPatch } from "../../lib/api";
 import type { TriageChip } from "./use-triage";
@@ -103,7 +104,7 @@ export function TransactionDetailSheet({
    *  Optional so the sheet degrades gracefully where navigation isn't wired. */
   onNavigate?: (txnId: string) => void;
   categoryActions: DetailSheetCategoryActions;
-  /** Which pane to open on (Pitch 19): the inbox's "Categorize…" opens straight on "category", skipping the
+  /** Which pane to open on (Pitch 19): the inbox's "Choose…" opens straight on "category", skipping the
    *  intermediate detail-then-tap. Defaults to "detail" (the ledger's read-first open). */
   initialPage?: SheetPage;
   /** Group editing (Pitch 39). Optional so the sheet degrades where these aren't wired (e.g. the inbox).
@@ -130,7 +131,7 @@ export function TransactionDetailSheet({
   const [page, setPage] = useState<SheetPage>(initialPage);
   const relatedRows = related ?? [];
 
-  // Sync the starting pane when the caller changes it (e.g. inbox "Categorize…" vs a plain row tap) between
+  // Sync the starting pane when the caller changes it (e.g. inbox "Choose…" vs a plain row tap) between
   // opens. `open` gates it so a mid-session pane slide inside the sheet is never yanked back.
   useEffect(() => {
     if (open) setPage(initialPage);
@@ -161,6 +162,9 @@ export function TransactionDetailSheet({
             onDrillIntoAddSyntheticPage={() => setPage("add-synthetic")}
             onDrillIntoAddActualPage={() => setPage("add-actual")}
             onBackToDetail={() => setPage("detail")}
+            // Opened straight onto the picker (To sort's "Choose…"), the job is sorting: a pick closes the
+            // sheet back onto the list, unless there are past charges to offer the same category.
+            onSorted={initialPage === "category" ? () => handleOpenChange(false) : undefined}
             onLinkExisting={onLinkExisting}
             addSynthetic={addSynthetic}
             addActual={addActual}
@@ -193,6 +197,7 @@ function SheetBody({
   onDrillIntoAddSyntheticPage,
   onDrillIntoAddActualPage,
   onBackToDetail,
+  onSorted,
   onLinkExisting,
   addSynthetic,
   addActual,
@@ -213,6 +218,7 @@ function SheetBody({
   onDrillIntoAddSyntheticPage: () => void;
   onDrillIntoAddActualPage: () => void;
   onBackToDetail: () => void;
+  onSorted: (() => void) | undefined;
   onLinkExisting?: (kind: "refund" | "transfer") => void;
   addSynthetic?: boolean;
   addActual?: { readonly accounts: readonly Account[]; readonly persons: readonly Person[] };
@@ -220,6 +226,8 @@ function SheetBody({
   onGeneratePaycheck?: () => void;
   paycheck?: PaycheckReconciliation | null;
 }) {
+  const openSheet = useOpenSheet();
+  const merchantKey = group.primary.merchant_key;
   const isDining = isDiningGroup(group, categoryActions.categories);
   const ruleNames = useRuleNames();
   // This group has already been reconciled as a paycheck (Pitch 38) — drives both the breakdown panel and the
@@ -276,8 +284,9 @@ function SheetBody({
 
   const choose = (categoryId: string) => {
     // Slide back to the detail pane immediately (the pick itself is instant from the user's POV); busy/
-    // error/the resulting "apply to past" prompt all surface there.
-    onBackToDetail();
+    // error/the resulting "apply to past" prompt all surface there. When sorting (onSorted), stay put until
+    // the answer is in: a clean pick closes the sheet, anything to show slides to the detail pane.
+    if (onSorted === undefined) onBackToDetail();
     void (async () => {
       setBusy(true);
       setError(null);
@@ -285,8 +294,11 @@ function SheetBody({
         const matches = await categoryActions.setCategory(categoryId);
         setJustSetId(categoryId);
         setPending(matches.length > 0 ? { categoryId, matches } : null);
+        if (onSorted !== undefined && matches.length === 0) onSorted();
+        else if (onSorted !== undefined) onBackToDetail();
       } catch (cause) {
         setError(String(cause));
+        if (onSorted !== undefined) onBackToDetail();
       } finally {
         setBusy(false);
       }
@@ -331,8 +343,22 @@ function SheetBody({
                 size="xl"
                 className="mb-3"
               />
-              <SheetTitle className="text-lg font-medium">{primaryName(group)}</SheetTitle>
-              <Amount
+              <SheetTitle className="text-lg font-medium">
+                {merchantKey !== null ? (
+                  // The name opens the merchant: its year, month by month, and its other charges.
+                  <button
+                    type="button"
+                    onClick={() => openSheet({ kind: "merchant", key: merchantKey })}
+                    className="inline-flex items-center gap-0.5 hover:text-text-secondary"
+                  >
+                    {primaryName(group)}
+                    <ChevronRight className="size-4 opacity-50" aria-hidden />
+                  </button>
+                ) : (
+                  primaryName(group)
+                )}
+              </SheetTitle>
+              <Flow
                 value={parseFloat(netAmount(group))}
                 className="mt-1 block font-display text-4xl tracking-tight tabular-nums"
               />
@@ -386,84 +412,95 @@ function SheetBody({
               <PaycheckPanel group={group} paycheck={paycheck} categories={categoryActions.categories} />
             )}
 
-            <div>
-              {/* Provenance: why this row has its category / budget treatment, naming the exact rule. */}
-              <div className="mb-3 flex flex-col">
-                <WhyPanel key={group.primary.id} transactionId={group.primary.id} names={ruleNames} />
+            {/* History earns its place only when the group has more than the charge itself (a refund, a
+                pending-then-posted pair, paycheck legs); one "Posted" row repeats the header. */}
+            {buildHistory(group).length > 1 && (
+              <div>
+                <p className="mb-2 text-xs text-text-muted">History</p>
+                <HistoryTable
+                  group={group}
+                  isDining={isDining}
+                  categories={categoryActions.categories}
+                  onNavigate={onNavigate}
+                  onDeleteSynthetic={onDeleteSynthetic}
+                />
               </div>
-              <p className="mb-2 text-xs text-text-muted">History</p>
-              <HistoryTable
-                group={group}
-                isDining={isDining}
-                categories={categoryActions.categories}
-                onNavigate={onNavigate}
-                onDeleteSynthetic={onDeleteSynthetic}
-              />
-              {/* Group editing (Pitch 39): pull in an existing real transaction (a refund the detector
-                  missed) or add a synthetic entry (money the feed never carries, e.g. a paycheck
-                  deduction). Only shown where the route wires the handlers. */}
-              {/* Add-to-group actions. A settled paycheck's identity is fixed, so Generate/Link are hidden for
-                  it (only the two entry choices remain); a normal group offers them all. The entry choice
-                  (slice 3): "+ Synthetic entry" is a cosmetic breakdown line that counts toward nothing;
-                  "+ Actual transaction" records a real ledger row that counts. */}
-              {(addSynthetic === true ||
-                addActual !== undefined ||
-                (!isPaycheck && (onLinkExisting !== undefined || onGeneratePaycheck !== undefined))) && (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {/* Set up a deposit as a paycheck (Pitch 38) — only for a non-paycheck inflow (a deposit is the
-                      paycheck's net). Once per payer: the answer links the source to this payer and every later
-                      deposit from it is broken down automatically after each sync. */}
-                  {!isPaycheck &&
-                    onGeneratePaycheck !== undefined &&
-                    Number.parseFloat(group.primary.amount) > 0 && (
+            )}
+
+            {/* The why and the fix-it tools (link, set up as paycheck, add entries) are for the rare charge
+                that came in wrong, so they wait behind one tap instead of crowding every sheet. */}
+            <details className="group border-t border-border pt-3">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm text-text-secondary hover:text-text-primary">
+                Fix or explain this charge
+                <span aria-hidden className="inline-block transition-transform group-open:rotate-90">›</span>
+              </summary>
+              <div className="flex flex-col gap-3 pt-2">
+                <WhyPanel key={group.primary.id} transactionId={group.primary.id} names={ruleNames} />
+                {/* Group editing (Pitch 39): pull in an existing real transaction (a refund the detector
+                    missed) or add a synthetic entry (money the feed never carries, e.g. a paycheck
+                    deduction). Only shown where the route wires the handlers. */}
+                {/* Add-to-group actions. A settled paycheck's identity is fixed, so Generate/Link are hidden for
+                    it (only the two entry choices remain); a normal group offers them all. The entry choice
+                    (slice 3): "+ Synthetic entry" is a cosmetic breakdown line that counts toward nothing;
+                    "+ Actual transaction" records a real ledger row that counts. */}
+                {(addSynthetic === true ||
+                  addActual !== undefined ||
+                  (!isPaycheck && (onLinkExisting !== undefined || onGeneratePaycheck !== undefined))) && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {/* Set up a deposit as a paycheck (Pitch 38) — only for a non-paycheck inflow (a deposit is the
+                        paycheck's net). Once per payer: the answer links the source to this payer and every later
+                        deposit from it is broken down automatically after each sync. */}
+                    {!isPaycheck &&
+                      onGeneratePaycheck !== undefined &&
+                      Number.parseFloat(group.primary.amount) > 0 && (
+                        <button
+                          type="button"
+                          onClick={onGeneratePaycheck}
+                          className="h-8 rounded-full border border-border-subtle bg-surface-raised px-3 text-xs text-text-secondary transition-transform hover:text-text-primary active:scale-[0.97]"
+                        >
+                          Set up as paycheck
+                        </button>
+                      )}
+                    {!isPaycheck && onLinkExisting !== undefined && (
                       <button
                         type="button"
-                        onClick={onGeneratePaycheck}
+                        onClick={() => onLinkExisting("refund")}
                         className="h-8 rounded-full border border-border-subtle bg-surface-raised px-3 text-xs text-text-secondary transition-transform hover:text-text-primary active:scale-[0.97]"
                       >
-                        Set up as paycheck
+                        Link a refund
                       </button>
                     )}
-                  {!isPaycheck && onLinkExisting !== undefined && (
-                    <button
-                      type="button"
-                      onClick={() => onLinkExisting("refund")}
-                      className="h-8 rounded-full border border-border-subtle bg-surface-raised px-3 text-xs text-text-secondary transition-transform hover:text-text-primary active:scale-[0.97]"
-                    >
-                      Link a refund
-                    </button>
-                  )}
-                  {!isPaycheck && onLinkExisting !== undefined && (
-                    <button
-                      type="button"
-                      onClick={() => onLinkExisting("transfer")}
-                      className="h-8 rounded-full border border-border-subtle bg-surface-raised px-3 text-xs text-text-secondary transition-transform hover:text-text-primary active:scale-[0.97]"
-                    >
-                      Link a transfer
-                    </button>
-                  )}
-                  {addSynthetic === true && (
-                    <button
-                      type="button"
-                      onClick={onDrillIntoAddSynthetic}
-                      className="h-8 rounded-full border border-border-subtle bg-surface-raised px-3 text-xs text-text-secondary transition-transform hover:text-text-primary active:scale-[0.97]"
-                    >
-                      + Synthetic entry
-                    </button>
-                  )}
-                  {addActual !== undefined && (
-                    <button
-                      type="button"
-                      onClick={onDrillIntoAddActual}
-                      className="h-8 rounded-full border border-border-subtle bg-surface-raised px-3 text-xs text-text-secondary transition-transform hover:text-text-primary active:scale-[0.97]"
-                    >
-                      + Actual transaction
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
+                    {!isPaycheck && onLinkExisting !== undefined && (
+                      <button
+                        type="button"
+                        onClick={() => onLinkExisting("transfer")}
+                        className="h-8 rounded-full border border-border-subtle bg-surface-raised px-3 text-xs text-text-secondary transition-transform hover:text-text-primary active:scale-[0.97]"
+                      >
+                        Link a transfer
+                      </button>
+                    )}
+                    {addSynthetic === true && (
+                      <button
+                        type="button"
+                        onClick={onDrillIntoAddSynthetic}
+                        className="h-8 rounded-full border border-border-subtle bg-surface-raised px-3 text-xs text-text-secondary transition-transform hover:text-text-primary active:scale-[0.97]"
+                      >
+                        Add a breakdown line
+                      </button>
+                    )}
+                    {addActual !== undefined && (
+                      <button
+                        type="button"
+                        onClick={onDrillIntoAddActual}
+                        className="h-8 rounded-full border border-border-subtle bg-surface-raised px-3 text-xs text-text-secondary transition-transform hover:text-text-primary active:scale-[0.97]"
+                      >
+                        Add a missing transaction
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </details>
             {relatedRows.length > 0 && (
               <div>
                 <p className="mb-2 text-xs text-text-muted">Related</p>
@@ -582,7 +619,7 @@ function PaycheckPanel({
           <dd className="tabular-nums text-text-secondary">{USD_CENTS.format(paycheck.expectedNet)}</dd>
         </div>
         {paycheck.status === "diverged" && (
-          <p className="mt-1 text-xs text-amber-400">
+          <p className="mt-1 text-xs text-warning">
             Off by {USD_CENTS.format(paycheck.actualNet - paycheck.expectedNet)}. Fix a rule or accept this
             period.
           </p>
@@ -984,7 +1021,7 @@ function HistoryTable({
             >
               <td className="py-2 pr-3 tabular-nums text-text-secondary">{entry.date}</td>
               <td className="py-2 pr-3 text-right">
-                <Amount value={entry.amount} className="text-xs" />
+                <Flow value={entry.amount} className="text-xs" />
               </td>
               <td className="py-2 pr-3">
                 {entry.rowKind === "synthetic" ? (
@@ -1058,7 +1095,7 @@ function RelatedTable({
             </span>
             <span className="flex shrink-0 items-center gap-3">
               <StateBadge state={entry.state} />
-              <Amount value={entry.amount} className="text-xs" />
+              <Flow value={entry.amount} className="text-xs" />
             </span>
           </button>
         );

@@ -142,7 +142,7 @@ export function MerchantEditDrawer({
                   type="button"
                   disabled={busy}
                   onClick={() => setCategoryId(suggestedCategoryId)}
-                  className="flex items-center gap-1.5 self-start rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-xs font-medium text-accent disabled:opacity-50"
+                  className="flex items-center gap-1.5 self-start rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-medium text-accent disabled:opacity-50"
                 >
                   <Sparkles className="size-3" />
                   Suggested: {suggestionName ?? "a category"}

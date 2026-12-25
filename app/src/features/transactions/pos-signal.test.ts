@@ -44,6 +44,13 @@ describe("merchantKeySubtitle — hides the merchant_key line when it just repea
     assert.strictEqual(merchantKeySubtitle("Bereket Marketplace Monmouth", "bereket marketplace monmouth"), null);
   });
 
+  it("returns null when the key is just the title's leading words", () => {
+    // "riverside" under "Riverside Bistro" read as a stray lowercase echo of the title.
+    assert.strictEqual(merchantKeySubtitle("Riverside Bistro", "riverside"), null);
+    // A prefix that splits a word is not the title's leading words, so it still shows.
+    assert.strictEqual(merchantKeySubtitle("Riversides Cafe", "riverside"), "riverside");
+  });
+
   it("returns the key when it carries something the title does not", () => {
     // A single-word/opaque key that isn't just the title slug IS worth showing (it's the raw normalized
     // handle for an unresolved merchant).

@@ -272,11 +272,12 @@ if (TEST_DATABASE_URL === undefined) {
       ),
     );
 
-    it.effect("a Varies answer stops every merchant-wide signal and asks about each later answer", () =>
+    it.effect("a Varies answer leaves only a guess from history and asks about each later answer", () =>
       withRollback(
         Effect.gen(function* () {
           // Regression: once a merchant is known to vary, neither learned memory, nor a merchant-wide rule, nor
-          // a later answer may apply one category to all of it.
+          // a later answer may apply one category to all of it. Its history may still offer a guess (never
+          // auto-applied), so the old category can show as a chip from `history` and from nothing stronger.
           const store = yield* CategorizationStore;
           const sql = yield* SqlClient;
           const { accountId, key, merchantId, travel, restaurants } = yield* seedPortal("varies");
@@ -297,7 +298,10 @@ if (TEST_DATABASE_URL === undefined) {
           assert.strictEqual(policy[0].category_policy, "varies");
           assert.deepStrictEqual(memory, []); // forgotten, and not re-learned by the later answer
           assert.deepStrictEqual(rules, []); // the merchant-wide rule is paused
-          assert.isFalse(chips.chips.some((chip) => chip.category_id === travel && chip.provider !== "popular"));
+          assert.deepStrictEqual(
+            chips.chips.filter((chip) => chip.category_id === travel).map((chip) => chip.provider),
+            ["history"],
+          );
           assert.strictEqual(written.rule_questions.length, 1);
           assert.strictEqual(written.rule_questions[0].policy, "varies");
           assert.strictEqual(written.rule_questions[0].previous_category_id, null);

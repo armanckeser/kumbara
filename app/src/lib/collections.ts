@@ -12,6 +12,7 @@ import { SyntheticLegRow } from "../../domain/synthetic-leg";
 import { IncomeSourceRow, DeductionRuleRow, PaycheckPeriodRow } from "../../domain/paycheck";
 import { SettingsRow } from "../../domain/settings";
 import { CategoryRow } from "../../domain/category";
+import { StoryRow } from "../../domain/story";
 import type { AccountType } from "../../domain/common";
 import { API_URL, apiPost, apiPatch, apiDelete, redirectToLogin } from "./api";
 import { demoSeed } from "./demo/demo-data";
@@ -621,5 +622,17 @@ export const settingsCollection = createCollection(
       });
       return { txid };
     },
+  }),
+);
+
+// A saved data story (Pitch 50). Streamed read-only for the Stories list; a story's numbers are computed on
+// the server (GET /api/stories/:id/data), and writes go through /api/stories, which agents call too (R3).
+export type Story = typeof StoryRow.Encoded;
+
+export const storyCollection = createCollection(
+  electricCollectionOptions<Story>({
+    id: "story",
+    shapeOptions: authedShape("story"),
+    getKey: (story) => story.id,
   }),
 );

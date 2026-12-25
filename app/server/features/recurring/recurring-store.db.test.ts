@@ -92,6 +92,30 @@ if (TEST_DATABASE_URL === undefined) {
       ),
     );
 
+    it.effect("never makes a bill of a monthly move into a transfer-bucket category", () =>
+      withRollback(
+        Effect.gen(function* () {
+          // Regression: a monthly move into a savings vault, categorized under a transfer-bucket category,
+          // showed under Bills as a subscription and on Today as the next bill. Its merchant is an ordinary
+          // merchant and it counts as included, so only the category's bucket says it is not spending.
+          const sql = yield* SqlClient;
+          const store = yield* RecurringStore;
+          const accountId = yield* seedAccount("ACT-rec-transfer-bucket");
+          const [category] = yield* sql<{ id: string }>`
+            INSERT INTO category ${sql.insert({ name: "Vault Test", bucket: "transfer" })} RETURNING id
+          `;
+          const key = "greendale-vault-transfer";
+          for (let index = 0; index < 8; index += 1) {
+            const date = `2025-${String(index + 1).padStart(2, "0")}-01`;
+            yield* seedTxn(accountId, key, date, "-500.00");
+          }
+          yield* sql`UPDATE transaction SET category_id = ${category.id} WHERE merchant_key = ${key}`;
+          yield* store.detect();
+          return yield* seriesFor(key);
+        }),
+      ).pipe(Effect.map((series) => assert.strictEqual(series.length, 0))),
+    );
+
     it.effect("still detects an outbound subscription as flow=out (the sign-lift regression guard)", () =>
       withRollback(
         Effect.gen(function* () {

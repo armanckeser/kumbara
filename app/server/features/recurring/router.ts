@@ -17,6 +17,13 @@ export const detectRecurringRequest = (): Effect.Effect<HttpResult, SqlError, Re
     return result(200, outcome);
   });
 
+/** Card credits with what is left this period. `today` is YYYY-MM-DD, injected by the route. */
+export const cardCreditsRequest = (today: string): Effect.Effect<HttpResult, SqlError, RecurringStore> =>
+  Effect.gen(function* () {
+    const store = yield* RecurringStore;
+    return result(200, yield* store.cardCredits(today));
+  });
+
 /** Mute/unmute one series. Body: { series_id, visibility: 'shown' | 'muted' }. Unknown id -> 404;
  *  a malformed body -> 400. */
 export const setSeriesVisibilityRequest = (

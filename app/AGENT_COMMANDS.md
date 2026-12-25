@@ -30,6 +30,33 @@ npm run inbox -- --json                # full TransactionGroupItem dump per ques
 npm run inbox -- --limit=20            # cap the printed list (default: all)
 ```
 
+## Card credits left this period
+Monthly and half-yearly card perks (a dining credit) and how much of the current period is unused:
+```bash
+curl http://localhost:4000/api/recurring/card-credits
+```
+
+## Write a data story (the Stories page)
+
+A story is JSON: frames, each with a one-sentence headline and up to 3 blocks (stat, chart, compare,
+breakdown, ranking, distribution, calendar, flow, scenario, evidence, text, callout). Every number comes from a
+`source` (`metric` over the budget's own lines, one read-only `sql` SELECT, or a `snapshot` with provenance),
+so the server computes the values. Story `groups` define one-off slices ("quick / casual / big night").
+
+```bash
+curl http://localhost:4000/api/stories/catalog          # guide, measures, dimensions, windows, ids to use
+curl -X POST http://localhost:4000/api/stories/preview -H 'content-type: application/json' -d '{"spec": {...}}'
+curl -X POST http://localhost:4000/api/stories -H 'content-type: application/json' -d '{"spec": {...}, "state": "draft"}'
+curl -X PATCH http://localhost:4000/api/stories/<id> -H 'content-type: application/json' -d '{"state": "published"}'
+curl http://localhost:4000/api/stories/<id>/data         # computed frames + lint
+curl "http://localhost:4000/api/stories/<id>/rows?frame=0&block=1&key=2030-03"   # rows behind one value
+curl http://localhost:4000/api/transactions/trips          # transactions that were on a trip: { trips: { <txn id>: "Aspen, CO" } }
+```
+
+Preview first: it returns every value plus lint (prose that disagrees with the data, topic titles, crowded
+frames, broken links). A bad spec is a 422 listing each problem with its JSON path. MCP clients get the same
+through `story_catalog`, `story_preview`, `story_create`, `story_update` and `story_view`.
+
 ## Write data (curl -> API server)
 > **Dev** (`npm run dev`, `localhost:4000`): auth is off — no header needed, the commands below work as-is.
 > **Prod** (auth on): add `-H "Authorization: Bearer $AGENT_API_TOKEN"` to every `/api/*` call and point at the
@@ -135,6 +162,19 @@ curl -X POST  http://localhost:4000/api/equity/tranches -H "Content-Type: applic
 curl -X DELETE http://localhost:4000/api/equity/tranches/<id>
 curl -X DELETE http://localhost:4000/api/equity/grants/<id>   # tranches cascade
 ```
+
+## What the user did (usage log)
+
+One `view` row per page or sheet opened (`screen` = path, `subject` = the open sheet, e.g. `merchant/<key>`).
+
+```bash
+# Pages by opens, last 28 days
+PGPASSWORD=readonly psql -h localhost -p 5433 -U agent_reader -d app -c "
+  SELECT screen, count(*) AS opens, count(DISTINCT session) AS sittings FROM usage_events
+  WHERE name = 'view' AND at > now() - interval '28 days' GROUP BY 1 ORDER BY 2 DESC;"
+```
+
+More queries (lapses, dead screens): the dogfood skill's `references/usage-log.md`.
 
 ## Verify Hard Rule #6 (agent_reader cannot write)
 ```bash

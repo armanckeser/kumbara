@@ -188,7 +188,7 @@ export const daysRemainingInMonth = (month: string, now: Date): number => {
   const [year, mon] = month.split("-").map((part) => Number.parseInt(part, 10));
   const lastDay = new Date(Date.UTC(year, mon, 0)).getUTCDate();
   const monthEnd = Date.UTC(year, mon - 1, lastDay);
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const monthStart = Date.UTC(year, mon - 1, 1);
   if (today > monthEnd) return 0; // month is over
   if (today < monthStart) return lastDay; // future month: the whole month remains
@@ -213,6 +213,66 @@ export const perWeek = (dollarsLeft: number, daysRemaining: number): number | nu
  *  Derived from the wire fields the board already has: `remaining` (actual − target; >0 means over) and
  *  `overPace` (actual > the server's linear pace line). null (no resolvable dollar target) → `on_track`
  *  (nothing to judge). Pure + testable — the one place the amber/red decision is made. */
+/** A spend bucket's flexible (variable) spend against its envelope: what the board paces day by day. Before
+ *  any category envelope exists, the bucket's own 50/30/20 target stands in as the envelope. */
+export interface VariableRunway {
+  readonly target: number;
+  readonly spent: number;
+  /** spent − target: positive means over. Null when there is no target to judge against. */
+  readonly remaining: number | null;
+  readonly overPace: boolean | null;
+}
+
+export const variableRunway = (
+  line: BucketLine,
+  categories: ReadonlyArray<CategoryLine>,
+  month: string,
+  daysLeft: number,
+): VariableRunway => {
+  const spent = categories
+    .filter((category) => category.bucket === line.bucket && category.predictability !== "fixed")
+    .reduce((sum, category) => sum + parseFloat(category.actual), 0);
+  const bucketTarget = line.target === null ? null : parseFloat(line.target);
+  const noEnvelopesYet = parseFloat(line.budgetedFromCategories) === 0 && bucketTarget !== null && bucketTarget > 0;
+  if (noEnvelopesYet) {
+    return {
+      target: bucketTarget,
+      spent,
+      remaining: spent - bucketTarget,
+      overPace: spent > bucketTarget * (1 - daysLeft / daysInMonth(month)),
+    };
+  }
+  return {
+    target: parseFloat(line.variableTarget),
+    spent,
+    remaining: line.remaining === null ? null : parseFloat(line.remaining),
+    overPace: line.overPace,
+  };
+};
+
+/** The month's day-to-day money across Needs and Wants: how much flexible spend is left and how fast it is
+ *  going. Savings is not spending, so it is not part of "left to spend". */
+export interface LeftToSpend {
+  readonly target: number;
+  readonly spent: number;
+  readonly left: number;
+  readonly status: PaceStatus;
+}
+
+export const leftToSpend = (summary: BudgetSummary, month: string, daysLeft: number): LeftToSpend | null => {
+  const runways = summary.buckets
+    .filter((line) => line.bucket !== "savings")
+    .map((line) => variableRunway(line, summary.categories, month, daysLeft));
+  const target = runways.reduce((sum, runway) => sum + runway.target, 0);
+  if (target <= 0) return null;
+  const spent = runways.reduce((sum, runway) => sum + runway.spent, 0);
+  const status = runways.reduce<PaceStatus>((worst, runway) => {
+    const next = paceStatus(runway.remaining, runway.overPace);
+    return worst === "over" || next === "on_track" ? worst : next;
+  }, "on_track");
+  return { target, spent, left: target - spent, status };
+};
+
 export type PaceStatus = "over" | "ahead" | "on_track";
 export const paceStatus = (remaining: number | null, overPace: boolean | null): PaceStatus => {
   if (remaining === null) return "on_track";

@@ -66,6 +66,9 @@ export function ValueTrendChart({ points }: { points: ReadonlyArray<ValuePoint> 
           fill="url(#portfolioValueFill)"
           dot={false}
           activeDot={{ r: 4 }}
+          // No draw-in: snapshots stream in over several updates, and each one replayed the left-to-right
+          // reveal, so the line looked cut short mid-page.
+          isAnimationActive={false}
         />
       </AreaChart>
     </ChartContainer>

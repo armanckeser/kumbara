@@ -1,7 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { cn } from "@/lib/utils";
 import { createSelectColumn } from "../../components/views/data-table";
-import { Amount } from "../transactions/amount";
+import { Money } from "@/components/money";
 import type { MerchantItem } from "./merchant-item";
 import { Face } from "@/components/merchant-face";
 import { brandDomain } from "../brands/brand-domains";
@@ -127,7 +127,7 @@ export function createMerchantColumns(
         }
         return (
           <div className="text-right">
-            <Amount value={item.totalSpent} className="text-sm font-medium" />
+            <Money value={item.totalSpent} className="text-sm font-medium" />
           </div>
         );
       },

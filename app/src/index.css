@@ -12,20 +12,20 @@
   --color-surface-overlay: #222226;
   --color-text-primary: #f0f0f0;
   --color-text-secondary: #a0a0a8;
-  --color-text-muted: #5c5c66;
-  --color-accent: #00d47e;
-  --color-accent-hover: #00f290;
-  --color-border: #2a2a30;
+  /* Muted is the quietest text that still reads: 4.5:1 on the raised surface (the old #5c5c66 was 2.7:1). */
+  --color-text-muted: #82828c;
   --color-border-subtle: #1c1c20;
   --color-danger: #ff4d4d;
+  /* What a number means, named once: money in, money out or over, needs a look. Components say
+     text-positive, never a palette shade, so the meaning can't drift between pages. */
+  --color-positive: #34d399;
+  --color-negative: #fb7185;
+  --color-warning: #fbbf24;
   --font-sans: "Geist Variable", system-ui, sans-serif;
   --font-display: "Clash Display", system-ui, sans-serif;
   /* Numbers (dates/amounts) use Geist Mono — same family as the body, just monospaced with tabular
      figures — so they stop falling back to whatever OS monospace the browser picks. */
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
-  --radius-sm: 0.25rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
   --radius-full: 9999px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);

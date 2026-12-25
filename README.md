@@ -26,15 +26,15 @@ Kumbara is a free, self-hosted alternative to Copilot Money and Monarch. You run
 - Pairs transfers between your own accounts, so they never count as spending.
 - Needs / Wants / Savings budget with what's left per day.
 - Tracks stock grants, investments, and paychecks from gross to net.
-- Answers questions from your own AI client: a read-only MCP server for Claude Desktop and Cursor, and a skill for coding agents.
+- Answers questions from your own AI client: an MCP server for Claude Desktop and Cursor, and a skill for coding agents. Your assistant can also write a data story with charts for the Stories page.
 
 ### Things to try in the demo
 
 | Open | What happens |
 |---|---|
-| [Inbox](https://kumbara-demo.armanckeser.com/inbox) | One tap confirms a transfer between your own accounts, one tap accepts the best guess for each merchant. |
+| [To sort](https://kumbara-demo.armanckeser.com/inbox) | One tap confirms a transfer between your own accounts, one tap accepts the best guess for each merchant. |
 | [Budget](https://kumbara-demo.armanckeser.com/budget) | Needs, Wants and Savings each show what is left per day, and where the paycheck went. |
-| [Subscriptions](https://kumbara-demo.armanckeser.com/subscriptions) | The paycheck and every monthly charge, found in the transactions. |
+| [Bills](https://kumbara-demo.armanckeser.com/bills) | The paycheck and every monthly charge, found in the transactions. |
 | [Rules](https://kumbara-demo.armanckeser.com/rules) | Every rule Kumbara applies automatically, grouped by merchant, so you can see why a charge got a category. |
 | [Investments](https://kumbara-demo.armanckeser.com/investments) | Value and trend across every investment account. |
 
@@ -49,11 +49,11 @@ Install the skill with `npx skills add armanckeser/kumbara`, then ask Claude Cod
 | "What's still uncategorized?" | Lists the unsorted payees with counts and totals, biggest first. |
 | "Was November worse than usual?" | Compares the month with the last six and names the categories that moved. |
 
-The skill only reads. With sign-in on, the agent needs the token from **More → Agent access** in the app.
+The skill only reads. With sign-in on, the agent needs the token from **Settings → Agent access** in the app.
 
 ### Connect Claude Desktop, Claude Code or Cursor (MCP)
 
-Kumbara serves a read-only MCP server at `<your Kumbara address>/api/mcp`, with tools for the month's budget, spending history, a category's transactions, transaction search, subscriptions and accounts. The token comes from **More → Agent access**.
+Kumbara serves an MCP server at `<your Kumbara address>/api/mcp`, with tools for the month's budget, spending history, a category's transactions, transaction search, subscriptions and accounts. The only writes are the `story_*` tools, which save data stories to the Stories page; nothing through MCP can change your transactions. The token comes from **Settings → Agent access**.
 
 Claude Code:
 
@@ -117,7 +117,7 @@ Read this before you put bank data in Kumbara.
   - SimpleFIN: Kumbara pulls your transactions once a day (`SYNC_INTERVAL_MINUTES`).
   - Merchant logos: after each sync, the server guesses `<merchant>.com` for new merchants and loads that page to check the page title. Your browser then loads logos from Google's favicon service, which sees the merchant's domain. `DOMAIN_GUESS=off` stops the guesses.
   - Stock prices: Kumbara asks Yahoo Finance for quotes on the tickers you hold.
-- The agent token under **More → Agent access** can read every transaction. Kumbara shows the token only to a signed-in browser, and **New token** there retires the old one at once.
+- The agent token under **Settings → Agent access** can read every transaction. Kumbara shows the token only to a signed-in browser, and **New token** there retires the old one at once.
 - Kumbara sends no telemetry.
 - Kumbara was built with AI coding agents (Claude Code) and has a test suite that runs in CI. Report security problems privately through [SECURITY.md](SECURITY.md).
 
@@ -130,7 +130,7 @@ Read this before you put bank data in Kumbara.
 | **Daily habit** | Clear an inbox of questions, grouped by merchant | Categorize the register, reconcile |
 | **Budget style** | Needs / Wants / Savings with what's left per day | Zero-based envelopes |
 | **Stock plans (RSUs)** | Grants, vesting schedules, value of what's still coming | Not built in |
-| **AI agents** | Read-only MCP server plus a skill for coding agents; every action is an API call | Node API for scripts |
+| **AI agents** | MCP server (reads, plus data stories) and a skill for coding agents; every action is an API call | Node API for scripts |
 | **Bank sync** | SimpleFIN (US/Canada) | SimpleFIN, GoCardless |
 
 </details>

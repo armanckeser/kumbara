@@ -31,8 +31,8 @@ import {
   type BudgetSummary,
 } from "../summary";
 
-// Reserved status colour for an over-target bucket (Tailwind rose-400) — never a bucket/series hue.
-const OVER_COLOR = "#fb7185";
+// Reserved status colour for an over-target bucket (the negative token) — never a bucket/series hue.
+const OVER_COLOR = "var(--color-negative)";
 
 const config: ChartConfig = {
   actual: { label: "Spent" },

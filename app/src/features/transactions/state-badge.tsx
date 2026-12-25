@@ -9,8 +9,8 @@ import { cn } from "@/lib/utils";
 export type StateTag = TxnState["_tag"];
 
 const STATE_DOT: Record<StateTag, string> = {
-  Pending: "bg-amber-400",
-  Posted: "bg-emerald-400",
+  Pending: "bg-warning",
+  Posted: "bg-positive",
   Voided: "bg-zinc-500",
 };
 

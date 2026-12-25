@@ -23,6 +23,8 @@ import { MerchantKbSyncLayer } from "./features/normalization/kb-sync";
 import { MerchantResolverLayer } from "./features/normalization/merchant-resolver";
 import { LinksStoreLayer } from "./features/links/links-store";
 import { BudgetStoreLayer } from "./features/budget/budget-store";
+import { StoryStoreLayer } from "./features/stories/stories-store";
+import { UsageStoreLayer } from "./features/usage/usage-store";
 import { InboxStoreLayer } from "./features/inbox/inbox-store";
 import { CategorizationStoreLayer } from "./features/categorization/categorization-store";
 import { MerchantStoreLayer } from "./features/merchants/merchant-store";
@@ -61,6 +63,10 @@ const KbSyncLayer = Layer.provide(MerchantKbSyncLayer, PlatformLayer);
 const ResolverLayer = Layer.provide(MerchantResolverLayer, PlatformLayer);
 const LinksLayer = Layer.provide(LinksStoreLayer, PlatformLayer);
 const BudgetLayer = Layer.provide(BudgetStoreLayer, SqlLayer);
+// StoryStore reads budget lines through BudgetStore so a story's numbers match the Budget page.
+const StoryLayer = Layer.provide(StoryStoreLayer, [SqlLayer, BudgetLayer]);
+// The usage log: what the user did (page views), for the weekly /dogfood pass. SQL-only.
+const UsageLayer = Layer.provide(UsageStoreLayer, SqlLayer);
 const InboxLayer = Layer.provide(InboxStoreLayer, SqlLayer);
 const CategorizationLayer = Layer.provide(CategorizationStoreLayer, PlatformLayer);
 // TransactionStore (Pitch 16) fans a Disposition out to category + link confirmation + the exclusion
@@ -125,6 +131,8 @@ const AppLayer = Layer.mergeAll(
   PaycheckLayer,
   PortfolioSnapshotLayer,
   QuoteLayer,
+  StoryLayer,
+  UsageLayer,
 ).pipe(Layer.provideMerge(SqlLayer));
 
 export const productionRuntime = ManagedRuntime.make(AppLayer);

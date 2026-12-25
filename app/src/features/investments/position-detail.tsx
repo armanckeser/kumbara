@@ -17,7 +17,7 @@
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import type { PositionDetail } from "../../../domain/holding";
-import { Amount } from "../transactions/amount";
+import { Money } from "@/components/money";
 import { usd } from "../budget/summary";
 
 /** Signed dollars with an explicit sign, colored by DIRECTION only (up = success, down = danger) —
@@ -25,7 +25,7 @@ import { usd } from "../budget/summary";
 function GainText({ absolute, percent }: { absolute: number | null; percent: number | null }) {
   if (absolute === null) return <span className="text-text-muted">—</span>;
   return (
-    <span className={absolute >= 0 ? "text-emerald-400" : "text-rose-400"}>
+    <span className={absolute >= 0 ? "text-positive" : "text-negative"}>
       {absolute >= 0 ? "+" : ""}
       {usd(absolute)}
       {percent !== null && (
@@ -84,7 +84,7 @@ export function PositionDetailSheet({
           {/* The headline: value and direction, the same two facts the row showed, so the tap feels
               continuous rather than like a different subject. */}
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-3">
-            <Amount value={detail.marketValue} className="text-3xl font-display tabular-nums" />
+            <Money value={detail.marketValue} className="text-3xl font-display tabular-nums" />
             <GainText absolute={detail.gain.absolute} percent={detail.gain.percent} />
           </div>
 

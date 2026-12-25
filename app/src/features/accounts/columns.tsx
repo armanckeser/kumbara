@@ -1,7 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { createSelectColumn } from "../../components/views/data-table";
 import { Face } from "@/components/merchant-face";
-import { Amount } from "../transactions/amount";
+import { Money } from "@/components/money";
 import type { AccountItem } from "./account-item";
 import { ACCOUNT_TYPE_ICONS, ACCOUNT_TYPE_LABELS, providerLabel } from "./account-types";
 
@@ -11,7 +11,7 @@ import { ACCOUNT_TYPE_ICONS, ACCOUNT_TYPE_LABELS, providerLabel } from "./accoun
  * institution subline), Type (a friendly icon + label, icon-only on mobile), Balance last so it stays
  * rightmost. There is NO Status column: enabled is the norm and shown invisibly, so only exceptions get a
  * cue — 'discovered' gets a "new" pill on the name (it needs the user's attention), and 'disabled' dims
- * the whole row (applied by the route via rowClassName). Balance goes through the shared <Amount> so it
+ * the whole row (applied by the route via rowClassName). Balance goes through the shared <Money> so it
  * follows the app-wide amount_style setting — the same money rendering transactions use, never a separate
  * currency format. The row is clickable (opens the account's transactions, or the edit drawer in Manage
  * mode).
@@ -90,13 +90,13 @@ export function createAccountColumns(manageMode: boolean): ColumnDef<AccountItem
             {/* A manually-overridden balance is flagged so an authored figure never silently reads as live. */}
             {row.original.balanceOverridden && (
               <span
-                className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-500"
+                className="shrink-0 rounded-full bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-warning"
                 title="Manually set — overrides the synced balance"
               >
                 manual
               </span>
             )}
-            <Amount value={row.original.balanceValue} className="block text-sm font-medium" />
+            <Money value={row.original.balanceValue} className="block text-sm font-medium" />
           </div>
         ),
     },

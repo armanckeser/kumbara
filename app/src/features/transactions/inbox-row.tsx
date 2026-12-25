@@ -1,11 +1,12 @@
 // One inbox QUESTION on the timeline (Pitch 16, grouped per inbox-questions.ts), built for recognize-then-
 // recall:
 //   - at a glance: an icon for the kind of business, the merchant (×N when one answer covers several
-//     charges), the amount, and ONE filled chip — the app’s best answer. One tap settles.
+//     charges), the amount, and ONE chip: filled with a check when the app has a best answer (one tap
+//     settles), quiet "Choose…" when it has none.
 //   - when the merchant isn't recognized, tapping the row opens the rest in place: the other answers, the
 //     place, the other charges that day, and a web search for the raw descriptor.
 // The left rail carries the day label (once per day) and the trip band, so neither is repeated as text on
-// every row. The closed answer list is still Categorize… / Transfer / Refund (+ the paycheck variant).
+// every row. The closed answer list is still Choose… / Transfer / Refund (+ the paycheck variant).
 //
 // This row holds ZERO decision logic (R2): it renders already-derived state (chips ranked by the server,
 // cues from /api/inbox/context) and calls injected handlers that POST to the server.
@@ -35,7 +36,7 @@ import {
 } from "lucide-react";
 import type { BusinessKind, InboxContext } from "../../../domain/inbox-context";
 import { cn } from "@/lib/utils";
-import { Amount } from "./amount";
+import { Flow } from "@/components/money";
 import { StateBadge } from "./state-badge";
 import { cardChips } from "./inbox-chips";
 import type { TransactionGroupItem } from "./group-item";
@@ -139,6 +140,8 @@ interface Answer {
   readonly icon?: LucideIcon;
   readonly ariaLabel?: string;
   readonly run: () => void;
+  /** "guess" fills the chip with a check: the app answers. "ask" leaves it quiet: the app has no answer. */
+  readonly tone?: "guess" | "ask";
 }
 
 export function InboxRow({
@@ -193,7 +196,7 @@ export function InboxRow({
   // The best answer is the one filled chip; the rest wait behind a tap on the row.
   const { chips, hasMore } = cardChips(candidates?.chips ?? []);
   const serverGuess = candidates?.guess ?? null;
-  const categorize: Answer = { label: "Categorize…", ariaLabel: "Categorize this", run: onCategorize };
+  const categorize: Answer = { label: "Choose…", ariaLabel: "Choose a category", run: onCategorize, tone: "ask" };
   const transfer: Answer = {
     label: "Transfer",
     icon: ArrowLeftRight,
@@ -202,7 +205,7 @@ export function InboxRow({
   };
   const refund: Answer = { label: "Refund", icon: Undo2, ariaLabel: "It's a refund", run: onRefund };
 
-  let guess: Answer | null;
+  let guess: Answer;
   let others: Answer[];
   let icon: LucideIcon | null;
   if (isPaycheck) {
@@ -218,7 +221,7 @@ export function InboxRow({
     others = [categorize, transfer];
     icon = Undo2;
   } else if (suggestion?.kind === "reimbursement") {
-    guess = { ...categorize, label: "Categorize…" };
+    guess = categorize;
     others = [transfer, refund];
     icon = context?.kind != null ? KIND_ICONS[context.kind] : User;
   } else if (serverGuess?.kind === "transfer") {
@@ -226,7 +229,7 @@ export function InboxRow({
     others = [categorize, refund];
     icon = ArrowLeftRight;
   } else {
-    // The filled chip is the server's guess only; with none the row asks ("Categorize…") instead.
+    // The filled chip is the server's guess only; with none the row asks ("Choose…") instead.
     const top = serverGuess?.chip ?? null;
     const asChip = (chip: TriageChip): Answer => ({
       label: chip.category_name,
@@ -298,7 +301,7 @@ export function InboxRow({
                   <Repeat className="size-3.5 shrink-0 text-text-muted" aria-label={recurringHint} />
                 )}
               </span>
-              <Amount
+              <Flow
                 value={count > 1 ? question.totalAmount : item.amountValue}
                 className="shrink-0 text-[15px] font-medium tabular-nums"
               />
@@ -307,11 +310,12 @@ export function InboxRow({
         </button>
 
         <div className="flex flex-wrap gap-1.5 pt-2.5 pl-[54px]">
-          {guess !== null ? (
-            <Chip primary label={guess.label} ariaLabel={guess.ariaLabel} onClick={guess.run} />
-          ) : (
-            <Chip label="Categorize…" ariaLabel="Categorize this" onClick={onCategorize} />
-          )}
+          <Chip
+            primary={guess.tone !== "ask"}
+            label={guess.label}
+            ariaLabel={guess.ariaLabel}
+            onClick={guess.run}
+          />
           {open &&
             others.map((answer) => (
               <Chip

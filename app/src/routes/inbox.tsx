@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { PageHeader } from "@/app/page-header";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeftRight, CheckCheck, ChevronDown, MapPin, Undo2 } from "lucide-react";
@@ -66,7 +67,7 @@ function InboxPage() {
   }, [recurringData]);
   // The question the detail sheet is open for (its whole cohort is what a sheet categorization stamps).
   const [detail, setDetail] = useState<InboxQuestion | null>(null);
-  // Which pane the detail sheet opens on: the inbox "Categorize…"/"More…" opens straight on the category
+  // Which pane the detail sheet opens on: the inbox "Choose…"/"More…" opens straight on the category
   // picker (Pitch 19), while tapping the row body opens the read-first detail pane.
   const [detailPage, setDetailPage] = useState<"detail" | "category">("detail");
   // The transfer/refund follow-up sheet (Pitch 20): opened for a LINK-LESS card's Transfer/Refund so the
@@ -231,7 +232,7 @@ function InboxPage() {
 
   // Category answers (Spending / Income) need a category id; they open the detail sheet's category picker,
   // which writes via set-category (learning + past-prompt) for the WHOLE cohort. The sheet already owns
-  // that flow, so the inbox card's "Categorize…" defers to it rather than duplicating the picker.
+  // that flow, so the inbox card's "Choose…" defers to it rather than duplicating the picker.
   const categoryActions = useMemo<DetailSheetCategoryActions>(
     () => ({
       categories,
@@ -349,10 +350,7 @@ function InboxPage() {
 
   return (
     <div className="pb-16">
-      <div className="mb-5 flex items-baseline justify-between">
-        <h2 className="font-display text-3xl tracking-tight">Inbox</h2>
-        {questionCount > 0 && <span className="text-sm tabular-nums text-text-muted">{questionCount} left</span>}
-      </div>
+      <PageHeader />
 
       {questionCount === 0 ? (
         <div className="flex flex-col items-center gap-3 px-6 pt-24 text-center">
@@ -470,6 +468,9 @@ function InboxPage() {
           if (!open) setDetail(null);
         }}
         initialPage={detailPage}
+        accountName={
+          detail === null ? null : joins.accountNameById.get(detail.representative.group.primary.account_id) ?? null
+        }
         categoryActions={categoryActions}
         paycheck={detail?.representative.paycheck ?? null}
       />

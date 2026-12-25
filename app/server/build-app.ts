@@ -105,7 +105,7 @@ import {
   triageCandidatesBatchRequest,
   triageCandidatesRequest,
 } from "./features/categorization/router";
-import { inboxContextRequest } from "./features/inbox/router";
+import { inboxContextRequest, tripsRequest } from "./features/inbox/router";
 import {
   createCategoryRequest,
   deleteCategoryRequest,
@@ -113,7 +113,19 @@ import {
   reorderCategoriesRequest,
 } from "./features/categories/router";
 import { subscribeToPushRequest, unsubscribeFromPushRequest } from "./features/push/router";
-import { detectRecurringRequest, setSeriesVisibilityRequest } from "./features/recurring/router";
+import {
+  createStoryRequest,
+  deleteStoryRequest,
+  previewStoryRequest,
+  storyCatalogRequest,
+  storyRowsRequest,
+  storyViewRequest,
+  updateStoryRequest,
+} from "./features/stories/router";
+import type { StoryStore } from "./features/stories/stories-store";
+import type { UsageStore } from "./features/usage/usage-store";
+import { recordUsageRequest } from "./features/usage/router";
+import { cardCreditsRequest, detectRecurringRequest, setSeriesVisibilityRequest } from "./features/recurring/router";
 import {
   lineageDetailRequest,
   linkCategoryRequest,
@@ -254,7 +266,9 @@ type AppServices =
   | PaycheckStore
   | RulesStore
   | QuoteStore
-  | PortfolioSnapshotStore;
+  | PortfolioSnapshotStore
+  | StoryStore
+  | UsageStore;
 
 /**
  * Build the Hono app against the given runtime. The runtime must provide every AppServices tag (both the
@@ -329,7 +343,7 @@ export function buildApp<ER>(runtime: ManagedRuntime.ManagedRuntime<AppServices,
     "transaction_link", "transfer_rule", "budget_period", "budget_target", "category_manual_actual",
     "holding", "institution", "settings", "recurring_series", "recurring_lineage",
     "recurring_lineage_continuation", "equity_grant", "equity_tranche", "synthetic_leg",
-    "income_source", "deduction_rule", "paycheck_period", "portfolio_snapshot", "security_price",
+    "income_source", "deduction_rule", "paycheck_period", "portfolio_snapshot", "security_price", "story",
   ]) {
     app.get(`/api/electric/${table}`, electricProxy(table));
   }
@@ -690,6 +704,9 @@ export function buildApp<ER>(runtime: ManagedRuntime.ManagedRuntime<AppServices,
     respond(context, runResult(runtime, inboxContextRequest(await context.req.json()))),
   );
 
+  // Which transactions were on a trip, so Activity's rows can say so: { trips: { <txn id>: "City, ST" } }.
+  app.get("/api/transactions/trips", async (context) => respond(context, runResult(runtime, tripsRequest())));
+
   // Sweep a month's leftover uncategorized spend into one category — the budget board's "put the rest in
   // Other" escape. Rows with an open transfer/refund candidate are skipped (still inbox questions) and
   // reported in the result. Body: { month: "YYYY-MM", category_id }.
@@ -725,9 +742,67 @@ export function buildApp<ER>(runtime: ManagedRuntime.ManagedRuntime<AppServices,
     respond(context, runResult(runtime, detectRecurringRequest())),
   );
 
+  // Card perks (a monthly dining credit, a half-yearly restaurant credit) with what is left unused this period.
+  app.get("/api/recurring/card-credits", async (context) =>
+    respond(context, runResult(runtime, cardCreditsRequest(new Date().toISOString().slice(0, 10)))),
+  );
+
   // Mute/unmute one detected series. Body: { series_id, visibility: 'shown' | 'muted' }.
   app.post("/api/recurring/visibility", async (context) =>
     respond(context, runResult(runtime, setSeriesVisibilityRequest(await context.req.json()))),
+  );
+
+  // ---------- stories (agent-written data stories, Pitch 50) ----------
+
+  // What an agent needs to write a valid spec: the guide, measures, dimensions, windows, link forms, and the
+  // household's category/merchant/account/person ids.
+  // Usage log (features/usage; read by the weekly /dogfood pass). Batches arrive from navigator.sendBeacon as
+  // text/plain, so the body is read as text.
+  app.post("/api/usage", async (context) =>
+    respond(context, runResult(runtime, recordUsageRequest(await context.req.text()))),
+  );
+
+  app.get("/api/stories/catalog", async (context) =>
+    respond(context, runResult(runtime, storyCatalogRequest(new Date().toISOString()))),
+  );
+  // Validate and compute a spec without saving: every block's data plus lint warnings. Body: { spec }.
+  app.post("/api/stories/preview", async (context) =>
+    respond(context, runResult(runtime, previewStoryRequest(await context.req.json(), new Date().toISOString()))),
+  );
+  // Save a story. Body: { spec, state?: 'draft' | 'published', author?: 'agent' | 'user' }.
+  app.post("/api/stories", async (context) =>
+    respond(context, runResult(runtime, createStoryRequest(await context.req.json(), new Date().toISOString()))),
+  );
+  // Replace the spec and/or change state (publish, archive). Body: { spec?, state? }.
+  app.patch("/api/stories/:id", async (context) =>
+    respond(
+      context,
+      runResult(runtime, updateStoryRequest(context.req.param("id"), await context.req.json(), new Date().toISOString())),
+    ),
+  );
+  app.delete("/api/stories/:id", async (context) =>
+    respond(context, runResult(runtime, deleteStoryRequest(context.req.param("id")))),
+  );
+  // A saved story with every block computed.
+  app.get("/api/stories/:id/data", async (context) =>
+    respond(context, runResult(runtime, storyViewRequest(context.req.param("id"), new Date().toISOString()))),
+  );
+  // The transactions behind one value: `?frame=&block=&key=&series=`.
+  app.get("/api/stories/:id/rows", async (context) =>
+    respond(
+      context,
+      runResult(
+        runtime,
+        storyRowsRequest(
+          context.req.param("id"),
+          Number(context.req.query("frame") ?? "0"),
+          Number(context.req.query("block") ?? "0"),
+          context.req.query("key") ?? null,
+          context.req.query("series") ?? null,
+          new Date().toISOString(),
+        ),
+      ),
+    ),
   );
 
   // ---------- lineage (subscription lineage — one obligation across shape changes, Pitch 35) ----------

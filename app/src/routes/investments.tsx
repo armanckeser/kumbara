@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { PageHeader } from "@/app/page-header";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useMemo, useState } from "react";
 import { Schema } from "effect";
@@ -20,15 +21,13 @@ import {
   valueChange,
 } from "../../domain/portfolio";
 import { effectiveBalance } from "../../domain/account";
-import { Amount } from "../features/transactions/amount";
+import { HeroMoney } from "@/components/money";
+import { Block } from "@/components/block";
+import { cn } from "@/lib/utils";
 import { usd } from "../features/budget/summary";
 import { AllocationChart } from "../features/investments/allocation-chart";
 import { ValueTrendChart, shortDate } from "../features/investments/value-trend-chart";
-import {
-  ConcentrationCard,
-  FreshnessCard,
-  GainCard,
-} from "../features/investments/portfolio-health";
+import { FreshnessCard } from "../features/investments/portfolio-health";
 import { PositionDetailSheet } from "../features/investments/position-detail";
 import { StockGrantsSection } from "../features/investments/stock-grants";
 
@@ -161,7 +160,7 @@ function InvestmentsPage() {
   if (investmentAccounts.length === 0 && holdings.length === 0) {
     return (
       <div>
-        <h2 className="mb-6 font-display text-2xl tracking-tight sm:text-3xl">Investments</h2>
+        <PageHeader />
         <div className="rounded-lg border border-dashed border-border p-10 text-center text-sm text-text-muted">
           No investment accounts yet. Enable one on the Accounts page.
         </div>
@@ -170,96 +169,81 @@ function InvestmentsPage() {
     );
   }
 
-  return (
-    <div>
-      <div className="mb-6">
-        <h2 className="font-display text-2xl tracking-tight sm:text-3xl">Investments</h2>
-        <p className="text-xs text-text-muted">
-          Portfolio health · {totals.positions} position{totals.positions === 1 ? "" : "s"} across{" "}
-          {investmentAccounts.length} account{investmentAccounts.length === 1 ? "" : "s"}
-        </p>
-      </div>
+  const signed = (value: number) => `${value >= 0 ? "+" : "−"}${usd(Math.abs(value))}`;
+  const percent = (value: number | null) =>
+    value === null ? "" : ` (${value >= 0 ? "+" : "−"}${Math.abs(value * 100).toFixed(1)}%)`;
+  const toneOf = (value: number) => (value >= 0 ? "text-positive" : "text-negative");
+  // Prices from a brokerage feed are as fresh as the last sync; only hand-set prices can go stale, and
+  // only a stale or aging price earns a place on the page.
+  const pricesNeedLook = freshness.known && freshness.level !== null && freshness.level !== "fresh";
 
-      {/* Hero — the level (market value), its direction (change since the window opened), and the shape
-          of the ride (the snapshot-fed trend). One card: these three are one fact at three zoom levels. */}
-      <div className="rounded-lg border border-border bg-surface-raised/40 p-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <div>
-            <div className="text-xs text-text-muted">Market value</div>
-            <Amount value={totals.marketValue} className="text-3xl font-display tabular-nums" />
-          </div>
+  return (
+    <div className="flex flex-col gap-8">
+      <PageHeader />
+
+      {/* One number, how it moved, and the ride — the same hero as Accounts, no card around it. */}
+      <div className="flex flex-col gap-2">
+        <HeroMoney value={totals.marketValue} />
+        <p>invested</p>
+        <p className="text-sm text-text-muted">
           {change !== null && (
-            <div
-              className={
-                "text-sm tabular-nums " + (change.absolute >= 0 ? "text-emerald-400" : "text-rose-400")
-              }
-            >
-              {change.absolute >= 0 ? "+" : ""}
-              {usd(change.absolute)}
-              {change.percent !== null && (
-                <span className="ml-1 text-xs">
-                  ({change.percent >= 0 ? "+" : ""}
-                  {(change.percent * 100).toFixed(1)}%)
-                </span>
-              )}
-              <span className="ml-1.5 text-xs text-text-muted">since {shortDate(change.fromDate)}</span>
-            </div>
+            <>
+              <span className={cn("tabular-nums", toneOf(change.absolute))}>
+                {signed(change.absolute)}
+                {percent(change.percent)}
+              </span>{" "}
+              since {shortDate(change.fromDate)}
+            </>
           )}
-        </div>
-        {points.length >= 2 ? (
-          <div className="mt-4">
+          {change !== null && totals.hasCostBasis && " · "}
+          {totals.hasCostBasis && (
+            <>
+              <span className={cn("tabular-nums", toneOf(totals.gain))}>{signed(totals.gain)}</span> on{" "}
+              {usd(totals.costBasis)} put in
+            </>
+          )}
+        </p>
+        {points.length >= 2 && (
+          <div className="mt-2">
             <ValueTrendChart points={points} />
           </div>
-        ) : (
-          <p className="mt-3 text-xs text-text-muted">
-            The trend appears after two days of history.
-          </p>
         )}
       </div>
 
-      {/* Health row — three verdicts: can I trust the numbers, am I concentrated, am I up. */}
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <FreshnessCard freshness={freshness} />
-        <ConcentrationCard concentration={concentration} />
-        <GainCard
-          gain={totals.gain}
-          gainPercent={totals.gainPercent}
-          costBasis={totals.costBasis}
-          hasCostBasis={totals.hasCostBasis}
-        />
-      </div>
+      {pricesNeedLook && <FreshnessCard freshness={freshness} />}
 
-      {/* Top positions — concentration made inspectable: weight-ranked exposures across ALL accounts
-          (same ticker in two brokerages is one bar). The card the concentration verdict points at. */}
+      {/* Top positions — weight-ranked exposures across ALL accounts (one ticker in two brokerages is one
+          bar). The concentration verdict is its subtitle, and only says so when it is worth a look. */}
       {concentration.known && concentration.weights.length > 0 && (
-        <div className="mt-4 rounded-lg border border-border bg-surface-raised/40 p-4">
-          <div className="mb-3">
-            <h3 className="text-sm font-medium text-text-primary">Top positions</h3>
-            <p className="text-xs text-text-muted">Share of market value. Tap one for details.</p>
+        <Block title="Top positions">
+          <div className="py-4">
+            {concentration.level !== null && concentration.level !== "diversified" && (
+              <p className="mb-3 text-sm text-warning">
+                {concentration.topLabel} is {((concentration.topWeight ?? 0) * 100).toFixed(0)}% of the
+                portfolio
+              </p>
+            )}
+            <AllocationChart
+              slices={concentration.weights.map((weight) => ({
+                key: weight.label,
+                label: weight.label,
+                value: weight.value,
+              }))}
+              onSelect={inspectConcentrationLabel}
+            />
           </div>
-          <AllocationChart
-            slices={concentration.weights.map((weight) => ({
-              key: weight.label,
-              label: weight.label,
-              value: weight.value,
-            }))}
-            onSelect={inspectConcentrationLabel}
-          />
-        </div>
+        </Block>
       )}
 
-      {/* Allocation by account — where the money sits. Each row is the account itself: tapping it opens
-          that account's positions (/holdings), the same destination as tapping the account on /accounts. */}
-      <div className="mt-4 rounded-lg border border-border bg-surface-raised/40 p-4">
-        <div className="mb-3">
-          <h3 className="text-sm font-medium text-text-primary">Allocation by account</h3>
-          <p className="text-xs text-text-muted">Tap an account to see its positions.</p>
+      {/* Where the money sits. Tapping an account opens its positions (/holdings), as on Accounts. */}
+      <Block title="By account">
+        <div className="py-4">
+          <AllocationChart
+            slices={totals.slices}
+            onSelect={(accountId) => navigate({ to: "/holdings", search: { account: accountId } })}
+          />
         </div>
-        <AllocationChart
-          slices={totals.slices}
-          onSelect={(accountId) => navigate({ to: "/holdings", search: { account: accountId } })}
-        />
-      </div>
+      </Block>
 
       {/* Stock grants by STOCK (migration 0260): a grant is a promise of shares of a company, not a feature
           of some account — so it lives here, valued at the stock's own price, account optional. */}

@@ -19,7 +19,7 @@
 // Expected values are hardcoded literals.
 
 import { describe, expect, it } from "vitest";
-import { businessKindOf, placeOf, regularPlacesOf, tripOf } from "./inbox-context";
+import { businessKindOf, placeOf, regularPlacesOf, tripOf, tripsOf } from "./inbox-context";
 
 describe("placeOf", () => {
   it("takes the words between the merchant and the state", () => {
@@ -102,6 +102,51 @@ describe("regularPlacesOf / tripOf", () => {
 
   it("has no trip without a place", () => {
     expect(tripOf(history[5], history, regular)).toBeNull();
+  });
+});
+
+describe("tripsOf", () => {
+  const charge = (id: string, payee: string, city: string, day: string) => ({ id, payee, day, description_raw: `${payee.toUpperCase()} ${city}` });
+
+  it("finds trips in every year, even to a town visited in two different years", () => {
+    const charges = [
+      charge("a1", "Summit Lodge", "ASPEN CO", "2026-02-10"),
+      charge("a2", "Alpine Grill", "ASPEN CO", "2026-02-11"),
+      charge("b1", "Summit Lodge", "ASPEN CO", "2025-01-10"),
+      charge("b2", "Alpine Grill", "ASPEN CO", "2025-01-11"),
+      charge("home", "Corner Deli", "BOSTON MA", "2026-02-20"),
+    ];
+    expect(tripsOf(charges, "2026-03-01")).toEqual({ a1: "Aspen, CO", a2: "Aspen, CO", b1: "Aspen, CO", b2: "Aspen, CO" });
+  });
+});
+
+describe("tripsOf with messy descriptors", () => {
+  const row = (id: string, payee: string, description_raw: string, day: string) => ({ id, payee, description_raw, day });
+
+  it("splits a city glued to a 20-character merchant when other merchants name that city", () => {
+    const charges = [
+      row("clean", "Summit Grill", "SUMMIT GRILL ASPEN CO", "2026-02-10"),
+      row("word", "The Corner", "TST* THE CORNER DINEASPEN CO", "2026-02-10"),
+      row("digit", "First Stop", "TST* FIRST STOPS 001ASPEN CO", "2026-02-11"),
+      row("hotel", "Alpine Hotel", "ALPINE HOTEL ASPEN CO PHONE NUMBER: FOLIO NUMBER:", "2026-02-12"),
+    ];
+    expect(tripsOf(charges, "2026-03-01")).toEqual({ clean: "Aspen, CO", word: "Aspen, CO", digit: "Aspen, CO", hotel: "Aspen, CO" });
+  });
+
+  it("keeps a whole city name that happens to cross the 20th character", () => {
+    const charges = [
+      row("a", "Two Barrels", "AplPay TWO BARRELS LEADVILLE CO", "2026-02-10"),
+      row("b", "Summit Grill", "SUMMIT GRILL LEADVILLE CO", "2026-02-10"),
+    ];
+    expect(tripsOf(charges, "2026-03-01")).toEqual({ a: "Leadville, CO", b: "Leadville, CO" });
+  });
+
+  it("still sees a trip that runs over the end of a month", () => {
+    const charges = [
+      row("a", "Summit Grill", "SUMMIT GRILL DENVER CO", "2025-11-30"),
+      row("b", "Corner Books", "CORNER BOOKS DENVER CO", "2025-12-01"),
+    ];
+    expect(tripsOf(charges, "2026-03-01")).toEqual({ a: "Denver, CO", b: "Denver, CO" });
   });
 });
 

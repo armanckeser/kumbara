@@ -5,7 +5,7 @@
 // turns that server list into what the card shows: the top few as tappable chips + whether a "More…" chip is
 // needed for the long tail. It holds ZERO ranking (R2) — it only slices the already-ranked list. The card
 // renders exactly what this returns; a row with no confident candidate gets an empty strip (the bare
-// "Categorize…" affordance stands alone, never a misleading empty chip row).
+// "Choose…" affordance stands alone, never a misleading empty chip row).
 
 import type { TriageChip } from "./use-triage";
 
@@ -25,7 +25,7 @@ export interface CardChips {
 /**
  * Slice a row's ranked candidates into the card's chip strip. Returns at most MAX_CARD_CHIPS chips in the
  * server's order (most-confident first), and hasMore when the ranker produced more than that. An empty
- * candidate list yields an empty strip with hasMore false — the card then shows only "Categorize…", never a
+ * candidate list yields an empty strip with hasMore false — the card then shows only "Choose…", never a
  * hollow chip row. Never re-sorts or re-scores (the server already ranked).
  */
 export const cardChips = (candidates: readonly TriageChip[]): CardChips => ({

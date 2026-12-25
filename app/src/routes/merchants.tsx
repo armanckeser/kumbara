@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { PageHeader } from "@/app/page-header";
 import { useLiveQuery } from "@tanstack/react-db";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { Schema } from "effect";
 import {
   categoryCollection,
@@ -37,6 +38,7 @@ import {
 import {
   DataTable,
   DataTableToolbar,
+  FilterButton,
   FilterProvider,
   parseUrlToViewState,
   serializeViewStateToUrl,
@@ -207,23 +209,30 @@ function MerchantsPage() {
     [manageMode, navigateTo],
   );
 
+  // On a phone Filter joins the header (search is in the bottom bar), so the header sits inside the
+  // FilterProvider whenever there is a list to filter.
+  const header = (filter: ReactNode) => (
+    <PageHeader
+      actions={
+        <>
+          {filter}
+          <Button variant={manageMode ? "default" : "outline"} size="sm" onClick={() => setManageMode((on) => !on)}>
+            {manageMode ? "Done" : "Resolve merchants"}
+          </Button>
+        </>
+      }
+    />
+  );
+
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-2xl tracking-tight sm:text-3xl">Merchants</h2>
-        <Button
-          variant={manageMode ? "default" : "outline"}
-          size="sm"
-          onClick={() => setManageMode((on) => !on)}
-        >
-          {manageMode ? "Done" : "Resolve merchants"}
-        </Button>
-      </div>
-
       {items.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border p-10 text-center text-sm text-text-muted">
-          No merchants yet. They appear as transactions sync.
-        </div>
+        <>
+          {header(null)}
+          <div className="rounded-lg border border-dashed border-border p-10 text-center text-sm text-text-muted">
+            No merchants yet. They appear as transactions sync.
+          </div>
+        </>
       ) : (
         <FilterProvider<MerchantItem, string>
           items={items}
@@ -235,6 +244,7 @@ function MerchantsPage() {
           onViewStateChange={handleViewStateChange}
           searchFields={searchFields}
         >
+          {header(<FilterButton />)}
           <DataTable
             columns={columns}
             getRowId={getMerchantRowId}

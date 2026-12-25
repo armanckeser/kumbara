@@ -7,7 +7,7 @@
 // monopolized the browser's per-origin connection pool so the NEXT page's fetch (tap Budget after Inbox)
 // queued behind them for seconds. Only NON-link anomalies get ranked — a transfer/refund candidate answers
 // a different question (Pitch 20), not "which category". A failed fetch yields no chips, so the cards
-// degrade to the bare "Categorize…" affordance (never a spinner that blocks the decision).
+// degrade to the bare "Choose…" affordance (never a spinner that blocks the decision).
 
 import { useEffect, useState } from "react";
 import { apiPost } from "../../lib/api";

@@ -4,7 +4,8 @@
 // charge facts and persists the verdicts (the links-feature split). The load filter IS the trigger-
 // happiness guard, decided once here: posted real outflows that count toward the budget
 // (exclusion='included') at merchants that are actual merchants (m.kind='merchant') — credit-card
-// payments (kind='payment') and account-to-account moves (kind='transfer') can never become "subscriptions".
+// payments (kind='payment') and account-to-account moves (kind='transfer') can never become "subscriptions",
+// and neither can money the user filed under a transfer-bucket category (a monthly move into a vault).
 //
 // Persistence contract: upsert by (merchant_key, variant) so re-detection updates in place and the user's
 // `visibility` survives; series the engine no longer detects are deleted UNLESS muted (a mute is a durable
@@ -13,6 +14,7 @@
 import { Context, Effect, Layer, Schema } from "effect";
 import { SqlClient } from "effect/unstable/sql/SqlClient";
 import { RecurringCandidateTxn, SeriesVisibility, detectRecurring } from "../../../domain/recurring";
+import { cardCredits as decideCardCredits, isCreditDescription } from "../../../domain/card-credit";
 import { SeriesNotFound } from "./errors";
 
 const decodeCandidates = Schema.decodeUnknownEffect(Schema.Array(RecurringCandidateTxn));
@@ -60,12 +62,16 @@ export class RecurringStore extends Context.Service<RecurringStore>()("kumbara/r
           CASE WHEN t.amount > 0 THEN 'in' ELSE 'out' END AS flow
         FROM transaction t
         LEFT JOIN merchant m ON m.id = t.merchant_id
+        LEFT JOIN category c ON c.id = t.category_id
         WHERE t.status = 'posted'
           AND t.amount <> 0
           AND t.exclusion = 'included'
           -- A row with no resolved merchant (manual create, not-yet-resolved key) is an unknown
           -- MERCHANT, not a transfer/payment — only a KB-known non-merchant kind excludes it.
           AND COALESCE(m.kind, 'merchant') = 'merchant'
+          -- Money the user files as a transfer (a move into a savings vault) is not a bill, whatever the
+          -- merchant looks like.
+          AND c.bucket IS DISTINCT FROM 'transfer'
           AND t.merchant_key IS NOT NULL
         ORDER BY t.merchant_key, date
       `;
@@ -149,7 +155,24 @@ export class RecurringStore extends Context.Service<RecurringStore>()("kumbara/r
       );
     });
 
-    return { detect, setVisibility } as const;
+    /** Card perks (a monthly dining credit, a half-yearly restaurant credit) and how much of each is unused
+     *  in today's period. The incoming credit rows on card accounts are the facts; domain/card-credit.ts
+     *  decides which are capped perks. */
+    const cardCredits = Effect.fn("RecurringStore.cardCredits")(function* (today: string) {
+      const rows = yield* sql<{ account_id: string; description_raw: string; date: string; amount: string }>`
+        SELECT t.account_id, t.description_raw,
+          COALESCE(t.posted_at, t.transacted_at)::date::text AS date, t.amount::text AS amount
+        FROM transaction t JOIN account a ON a.id = t.account_id
+        WHERE a.type = 'credit_card' AND t.status = 'posted' AND t.amount > 0
+          AND t.description_raw ILIKE '%credit%'
+      `;
+      const facts = rows
+        .filter((row) => isCreditDescription(row.description_raw))
+        .map((row) => ({ ...row, amount: Number.parseFloat(row.amount) }));
+      return { credits: decideCardCredits(facts, today) };
+    });
+
+    return { detect, setVisibility, cardCredits } as const;
   }),
 }) {}
 

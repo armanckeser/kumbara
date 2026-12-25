@@ -3,7 +3,7 @@ import { Command as CommandIcon, X, CheckSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CommandDialog, Command } from "@/components/ui/command";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { useCoarsePointer } from "@/lib/use-coarse-pointer";
+import { usePhoneLayout } from "@/lib/use-phone-layout";
 
 /**
  * Floating selection toolbar shown while rows are selected. Modeled on the wishlist app's SelectionFAB:
@@ -48,7 +48,7 @@ export function SelectionFab({
   const close = () => onOpenChange(false);
   const identity = (children: ReactNode) => children;
   const wrap = wrapper ?? identity;
-  const coarse = useCoarsePointer();
+  const coarse = usePhoneLayout();
 
   return (
     <>{wrap(

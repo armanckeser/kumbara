@@ -1,11 +1,7 @@
-// The budget Insights section — the analytical layer beneath the operational board. The board answers
-// "am I on track THIS month" at a glance; Insights answers "what's the shape over time" one scroll down
-// (trend, 50/30/20 vs plan, savings-rate direction). Collapsible so it never competes with the board for the
-// first screen; open by default. The single-month target chart reads the summary the page already loaded;
-// only the trend/savings charts need the history window, fetched once here.
+// The Trends charts: what the budget looks like over time (spend per bucket or category, plan vs actual,
+// savings rate). The single-month target chart reads the summary; the others fetch a 12-month history.
 
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
-import { ChevronDown } from "lucide-react";
 import { InfoTip } from "@/components/info-tip";
 import { apiGet } from "../../../lib/api";
 import { cn } from "@/lib/utils";
@@ -59,7 +55,7 @@ function ChartCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-surface-raised/40 p-4">
+    <div className="rounded-2xl bg-surface-raised p-4">
       <div className="mb-3 flex items-start justify-between gap-3">
         <div className="flex items-center gap-0.5">
           <h4 className="text-sm font-medium text-text-primary">{title}</h4>
@@ -107,19 +103,16 @@ function TrendGrainToggle({
   );
 }
 
-export function InsightsSection({
+export function TrendsCharts({
   month,
   summary,
 }: {
   month: string;
   summary: BudgetSummary;
 }) {
-  const [open, setOpen] = useState(true);
   const [history, setHistory] = useState<ReadonlyArray<BudgetHistoryPoint> | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // The trend chart shows buckets by default; the toggle switches it to per-category lines (the grain where
-  // "which category is creeping up" is answerable). Local UI state — no server round-trip, same history data.
   const [trendGrain, setTrendGrain] = useState<TrendGrain>("bucket");
 
   const load = useCallback(async () => {
@@ -137,31 +130,13 @@ export function InsightsSection({
     }
   }, [month]);
 
-  // Only fetch history when the section is open (it's below the fold) and the month changes.
   useEffect(() => {
-    if (open) void load();
-  }, [open, load]);
+    void load();
+  }, [load]);
 
   return (
-    <section className="mt-8">
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        aria-expanded={open}
-        className="flex w-full items-center gap-2 border-t border-border pt-6 text-left"
-      >
-        <h3 className="font-display text-lg tracking-tight text-text-primary">Insights</h3>
-        <ChevronDown
-          className={cn(
-            "ml-auto size-4 text-text-muted transition-transform",
-            open && "rotate-180",
-          )}
-        />
-      </button>
-
-      {open && (
-        <Suspense fallback={<ChartFallback />}>
-        <div className="mt-4 grid gap-4">
+    <Suspense fallback={<ChartFallback />}>
+      <div className="grid gap-4">
           {/* Target chart never needs history — render it straight from the loaded summary. */}
           <ChartCard
             title="Spending vs plan"
@@ -171,7 +146,7 @@ export function InsightsSection({
           </ChartCard>
 
           {error !== null ? (
-            <div className="rounded-lg border border-dashed border-rose-500/40 p-8 text-center text-sm text-rose-400">
+            <div className="rounded-lg border border-dashed border-negative/40 p-8 text-center text-sm text-negative">
               Could not load trends: {error}
             </div>
           ) : history === null || loading ? (
@@ -207,9 +182,7 @@ export function InsightsSection({
               </ChartCard>
             </>
           )}
-        </div>
-        </Suspense>
-      )}
-    </section>
+      </div>
+    </Suspense>
   );
 }

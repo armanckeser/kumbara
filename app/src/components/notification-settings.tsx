@@ -3,9 +3,7 @@ import { Button } from "@/components/ui/button";
 import { usePushNotifications } from "@/hooks/use-push-notifications";
 
 /**
- * Push notification enable/disable panel, ported from the wishlist app's NotificationSettings. Lives
- * inside the "Notifications" sheet (see pill-nav.tsx) rather than a dedicated settings page — this is
- * the app's only push-related preference today.
+ * Push notification enable/disable panel, shown on the Settings page.
  */
 export function NotificationSettings() {
   const { isSupported, isEnabled, permission, isSubscribed, isLoading, error, subscribe, unsubscribe } =

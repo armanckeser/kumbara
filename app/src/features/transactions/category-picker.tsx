@@ -57,6 +57,9 @@ function assignableCategories(categories: readonly Category[]): readonly Categor
 }
 
 /** The category rows, for embedding inside an existing <CommandList> (e.g. the bulk-triage palette). */
+// A thumb-sized row on a phone (44px); a mouse keeps the dense list.
+const ROW = "min-h-11 sm:min-h-0";
+
 export function CategoryCommandItems({
   categories,
   selectedId,
@@ -72,6 +75,7 @@ export function CategoryCommandItems({
           value={`category ${category.name}`}
           disabled={disabled}
           onSelect={() => onSelect(category.id)}
+          className={ROW}
         >
           <Check
             className={cn("size-4 shrink-0", category.id === selectedId ? "opacity-100" : "opacity-0")}
@@ -120,6 +124,7 @@ export function CategoryPicker({
                 value={`suggested ${category.name}`}
                 disabled={disabled}
                 onSelect={() => onSelect(category.id)}
+                className={ROW}
               >
                 <Sparkles className="size-4 shrink-0 text-text-muted" />
                 <span className="flex-1 truncate">

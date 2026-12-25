@@ -8,7 +8,7 @@ type AgentAccess = { signIn: "off" } | { signIn: "on"; token: string | null; sou
 /**
  * What a self-hoster needs to point their own agent (the Kumbara skill, an MCP client) at this instance.
  * The server hands the token only to a signed-in browser (agentAccessHandler), so this sheet is the one
- * place it shows. Lives in the More menu's "Agent access" sheet (pill-nav.tsx).
+ * place it shows. Shown on the Settings page.
  */
 export function AgentAccessPanel() {
   const [access, setAccess] = useState<AgentAccess | "loading" | "failed">("loading");

@@ -116,6 +116,21 @@ export class FillTargetsFromHistory extends Schema.Class<FillTargetsFromHistory>
 }) {}
 
 /** A write result carries the txid Electric will echo, so the optimistic client mutation can settle. */
+/** One budget line with the transaction facts a story slices on (see lineFacts). */
+export interface BudgetLineFact {
+  readonly txn_id: string;
+  readonly date: string;
+  readonly amount: number;
+  readonly level: string;
+  readonly bucket: string | null;
+  readonly category_id: string | null;
+  readonly category_name: string | null;
+  readonly merchant_key: string | null;
+  readonly payee: string;
+  readonly account_id: string;
+  readonly person_id: string | null;
+}
+
 export interface WriteResult {
   readonly txid: number;
 }
@@ -494,6 +509,42 @@ export class BudgetStore extends Context.Service<BudgetStore>()("kumbara/budget/
       return { lines, total: total.toFixed(2) };
     });
 
+    /**
+     * Every budget line from `fromMonth` through `toMonth` (YYYY-MM, inclusive), with the transaction facts
+     * a story slices on. The same monthInputs + budgetLines the board sums, so a story's numbers agree with
+     * the Budget page by construction (Pitch 50).
+     */
+    const lineFacts = Effect.fn("BudgetStore.lineFacts")(function* (fromMonth: string, toMonth: string, now: string) {
+      const facts = yield* fetchLedgerFacts();
+      const months: string[] = [];
+      for (let month = fromMonth; month <= toMonth && months.length < 48; month = shiftMonth(month, 1)) months.push(month);
+      const perMonth = yield* Effect.forEach(months, (month) => monthInputs(facts, month, now), { concurrency: 3 });
+      const lines: BudgetLineFact[] = [];
+      for (const inputs of perMonth) {
+        const primaryById = new Map<string, (typeof inputs.groups)[number]["primary"]>(
+          inputs.groups.map((group) => [group.primary.id, group.primary]),
+        );
+        for (const line of budgetLines(inputs)) {
+          const primary = primaryById.get(line.txnId);
+          if (primary === undefined) continue;
+          lines.push({
+            txn_id: line.txnId,
+            date: (primary.posted_at ?? primary.transacted_at ?? primary.first_seen_at).slice(0, 10),
+            amount: line.amount,
+            level: line.level,
+            bucket: line.bucket,
+            category_id: line.categoryId,
+            category_name: line.categoryId === null ? null : (facts.categoryFactsById.get(line.categoryId)?.name ?? null),
+            merchant_key: primary.merchant_key,
+            payee: primary.payee ?? primary.imported_payee ?? primary.description_raw,
+            account_id: primary.account_id,
+            person_id: primary.person_id,
+          });
+        }
+      }
+      return lines;
+    });
+
     /** One month's summary, facts included — the single-month entry point (read, move-budget's leftover
      *  check). Multi-month callers (history, average_3mo) fetch the facts once and call summarizeMonth
      *  directly instead of paying the category/account scans per month. */
@@ -819,6 +870,7 @@ export class BudgetStore extends Context.Service<BudgetStore>()("kumbara/budget/
       read,
       history,
       categoryLines,
+      lineFacts,
       setExpectedIncome,
       setCategoryManualActual,
       setBucketTarget,
