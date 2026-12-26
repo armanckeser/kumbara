@@ -13,7 +13,7 @@ import { Context, Effect, Layer, Schema } from "effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import { FixtureDecodeError, FixtureNotFound } from "./errors";
-import { FeedBatch, FixtureFile } from "./models";
+import { type ConnectionPull, FeedBatch, FixtureFile } from "./models";
 
 /**
  * Supplies one feed batch on demand. `fixture` names the source (a fixture file name, or — for the
@@ -52,7 +52,7 @@ export class FeedSource extends Context.Service<FeedSource>()("kumbara/ingestion
     ) =>
       Effect.fail(
         new FixtureNotFound({ fixture: "FeedSource has no default implementation; provide a layer" }),
-      ) as Effect.Effect<readonly FeedBatch[], FixtureNotFound | FixtureDecodeError>,
+      ) as Effect.Effect<ConnectionPull, FixtureNotFound | FixtureDecodeError>,
   }),
 }) {}
 
@@ -69,7 +69,7 @@ export const FixtureSourceLayer = Layer.effect(FeedSource)(
     const path = yield* Path.Path;
     const fixturesDir = path.join(import.meta.dirname, "fixtures");
 
-    // Load + decode one fixture file into a FeedBatch for the named batch. Shared by loadBatch and
+    // Load + decode one fixture file: the named batch, and the problems reported with it. Shared by loadBatch and
     // loadConnection (which just maps it over several selectors).
     const loadOne = Effect.fn("FixtureSource.loadOne")(function* (fixture: string, batch: string) {
       const file = path.join(fixturesDir, `${fixture}.json`);
@@ -102,7 +102,10 @@ export const FixtureSourceLayer = Layer.effect(FeedSource)(
         );
       }
 
-      return new FeedBatch({ account: decoded.account, transactions, holdings: decoded.holdings ?? [] });
+      return {
+        batch: new FeedBatch({ account: decoded.account, transactions, holdings: decoded.holdings ?? [] }),
+        problems: decoded.problems ?? [],
+      };
     });
 
     return {
@@ -115,7 +118,7 @@ export const FixtureSourceLayer = Layer.effect(FeedSource)(
         _startDate?: number,
         _endDate?: number,
       ) {
-        return yield* loadOne(fixture, batch);
+        return (yield* loadOne(fixture, batch)).batch;
       }),
       // Fixtures are single-account files, so a "connection" pull just loads each requested selector's
       // fixture (using the selector as the fixture name — the agent runtime's meaning of the selector).
@@ -126,11 +129,11 @@ export const FixtureSourceLayer = Layer.effect(FeedSource)(
         _startDate?: number,
         _endDate?: number,
       ) {
-        const batches: FeedBatch[] = [];
-        for (const selector of accountSelectors) {
-          batches.push(yield* loadOne(selector, "live"));
-        }
-        return batches;
+        const loaded = yield* Effect.forEach(accountSelectors, (selector) => loadOne(selector, "live"));
+        return {
+          batches: loaded.map(({ batch }) => batch),
+          problems: loaded.flatMap(({ problems }) => problems),
+        };
       }),
     };
   }),

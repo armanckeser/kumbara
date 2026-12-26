@@ -73,6 +73,23 @@ curl -X PATCH http://localhost:4000/api/accounts/<id> \
 curl -X DELETE http://localhost:4000/api/accounts/<id>
 ```
 
+## CSV import and export
+```bash
+# What an import would do; writes nothing. Leave account_id out for a new account, and mapping out to use the
+# remembered or guessed columns. The reply's `mapping` is what to send to import.
+curl -X POST http://localhost:4000/api/csv/preview -H "Content-Type: application/json" \
+  -d '{"csv":"Date,Description,Amount\n2026-03-04,CORNER CAFE,-4.50\n"}'
+
+# account is {"id"} for an existing manual account or {"name","type"} for a new one. All or nothing: one
+# unreadable line refuses the file (422) unless "leave_out" gives the exact number of them, and an account that
+# syncs from a bank is refused (409).
+curl -X POST http://localhost:4000/api/csv/import -H "Content-Type: application/json" \
+  -d '{"csv":"Date,Description,Amount\n2026-03-04,CORNER CAFE,-4.50\n","account":{"name":"Old card","type":"credit_card"},
+       "mapping":{"date":0,"description":1,"amount":{"_tag":"Signed","column":2,"spending":"negative"},"date_order":"month_first"}}'
+
+curl http://localhost:4000/api/csv/export > transactions.csv
+```
+
 ## Ingest synthetic fixtures (never the real feed)
 ```bash
 # Runs the FixtureSource through the real reconciliation pipeline into Postgres.

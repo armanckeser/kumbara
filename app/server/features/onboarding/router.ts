@@ -25,6 +25,13 @@ export class ClaimConnectionRequest extends Schema.Class<ClaimConnectionRequest>
 
 const decodeRequest = Schema.decodeUnknownEffect(ClaimConnectionRequest);
 
+/** What the last sync reported, for the Accounts page. */
+export const connectionProblemsRequest = (): Effect.Effect<HttpResult, SqlError, OnboardingStore> =>
+  Effect.gen(function* () {
+    const store = yield* OnboardingStore;
+    return result(200, { problems: yield* store.connectionProblems() });
+  });
+
 /**
  * Reduce a claim request to an HttpResult. EXPECTED client/provider errors map to status codes; a raw
  * SqlError is left in the channel for runResult to surface as a 500. Services (Connector, OnboardingStore,

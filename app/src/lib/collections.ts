@@ -16,10 +16,11 @@ import { StoryRow } from "../../domain/story";
 import type { AccountType } from "../../domain/common";
 import { API_URL, apiPost, apiPatch, apiDelete, redirectToLogin } from "./api";
 import { demoSeed } from "./demo/demo-data";
+import { shapeFetch } from "./shape-fetch";
 
 // Shared read-path config for EVERY Electric collection (SSoT — one definition, 14 consumers). Two auth
 // concerns, applied once:
-//   - fetchClient injects credentials:'include' so the session cookie rides each long-poll GET (same-origin
+//   - shapeFetch sends credentials:'include' so the session cookie rides each long-poll GET (same-origin
 //     in prod, cross-origin in dev). Without it the browser omits the cookie and every shape 401s.
 //   - onError catches a 401 (Electric surfaces non-retryable 4xx here, after exhausting 5xx/network retries)
 //     and does a top-level navigation to /auth/login, then returns void to STOP the stream — the page is
@@ -28,8 +29,7 @@ import { demoSeed } from "./demo/demo-data";
 //     never 401s, so onError is never reached for auth reasons.
 const authedShape = (table: string) => ({
   url: `${API_URL}/api/electric/${table}`,
-  fetchClient: (input: string | URL | Request, init?: RequestInit): Promise<Response> =>
-    fetch(input, { ...init, credentials: "include" as RequestCredentials }),
+  fetchClient: shapeFetch,
   onError: (error: Error): Record<string, never> | void => {
     if (error instanceof FetchError && error.status === 401) {
       redirectToLogin();

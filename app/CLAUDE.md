@@ -4,7 +4,10 @@ This app is built with the `agent-first-apps` skill. Read `VISION.md` before any
 
 ## The rules that shape this codebase
 
-- **R0**: Local personal tool. Not hardened for production.
+- **R0**: Self-hosted, one household per install, and other people run it with their own bank data, so treat
+  every change as a production change. Sign-in (a password or OIDC) exists but is off until the owner sets it:
+  never assume a request is signed in, and never add a route that is only safe on a private network.
+  Developer routes stay out of the production build. Single-household is the design: no per-user data.
 - **R1**: Agent must be able to interact with data (shared Postgres).
 - **R2**: Business logic lives ONLY on the server, never duplicated in browser code. It is organized
   per-feature under `server/features/<feature>/` (models, services, flows, etc.) and composed by

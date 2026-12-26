@@ -10,7 +10,8 @@
 # instance or Schema breaks across the server/domain boundary. The server is esbuild-bundled to plain JS
 # (build.mjs), so the container boots with `node`, not `tsx` (~16s → well under a second).
 
-FROM node:24-alpine AS build
+# On the building machine's own architecture: the output is plain JavaScript, the same for both.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 COPY server/package.json ./server/package.json

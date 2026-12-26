@@ -90,11 +90,38 @@ export interface IngestSummary {
   readonly auto_categorized: number;
 }
 
-const resolveOptions = (nowIso: string, overrides?: Partial<Omit<ReconcileOptions, "now">>): ReconcileOptions => ({
+export const resolveOptions = (nowIso: string, overrides?: Partial<Omit<ReconcileOptions, "now">>): ReconcileOptions => ({
   now: nowIso,
   supersede_window_days: overrides?.supersede_window_days ?? DEFAULT_RECONCILE_OPTIONS.supersede_window_days,
   void_after_days: overrides?.void_after_days ?? DEFAULT_RECONCILE_OPTIONS.void_after_days,
   tip_band_upper_pct: overrides?.tip_band_upper_pct ?? DEFAULT_RECONCILE_OPTIONS.tip_band_upper_pct,
+});
+
+/**
+ * Put raw rows into an account's ledger: normalize, resolve the merchant, reconcile, write. The bank feed and
+ * a CSV import both come through here. Runs in the CALLER's transaction.
+ */
+export const applyTransactions = Effect.fn("ingestion.applyTransactions")(function* (
+  transactions: ReadonlyArray<SimpleFinTxn>,
+  accountId: AccountId,
+  options: ReconcileOptions,
+) {
+  const store = yield* IngestStore;
+  const applied: Array<Action["_tag"]> = [];
+  // Sequential, not concurrent: each row's candidates depend on rows applied just before it within
+  // the same batch (two identical pendings must dedup against each other), so order matters.
+  for (const raw of transactions) {
+    const incoming = yield* toIncoming(raw, accountId, options.now);
+    const candidates = yield* store.loadCandidates(incoming);
+    const actions = reconcile(incoming, candidates, options);
+    for (const action of actions) {
+      yield* store.applyAction(action, incoming, accountId).pipe(
+        Effect.mapError(toApplyError(action._tag)),
+      );
+      applied.push(action._tag);
+    }
+  }
+  return applied;
 });
 
 /**
@@ -132,21 +159,7 @@ export const reconcileBatch = Effect.fn("ingestion.reconcileBatch")(function* (
       const storedType = yield* store.storedAccountType(accountId);
       const isLedgered = isLedgeredAccountType(storedType);
 
-      // Sequential, not concurrent: each row's candidates depend on rows applied just before it within
-      // the same batch (two identical pendings must dedup against each other), so order matters.
-      if (isLedgered) {
-        for (const raw of feedBatch.transactions) {
-          const incoming = yield* toIncoming(raw, accountId, options.now);
-          const candidates = yield* store.loadCandidates(incoming);
-          const actions = reconcile(incoming, candidates, options);
-          for (const action of actions) {
-            yield* store.applyAction(action, incoming, accountId).pipe(
-              Effect.mapError(toApplyError(action._tag)),
-            );
-            applied.push(action._tag);
-          }
-        }
-      }
+      if (isLedgered) applied.push(...(yield* applyTransactions(feedBatch.transactions, accountId, options)));
 
       // Holdings (investment accounts): read-only positions, reconciled into the `holding` table — never
       // turned into transaction rows. Empty for cash/credit accounts, so this is a no-op there. Runs for

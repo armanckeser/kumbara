@@ -1,0 +1,21 @@
+{
+  "account": {
+    "sfin_account_id": "ACT-fixture-needs-sign-in",
+    "name": "Northbank Checking",
+    "type": "checking"
+  },
+  "batches": {
+    "live": [
+      {
+        "id": "TRN-needs-sign-in-1",
+        "posted": 1719619200,
+        "amount": "-12.00",
+        "description": "CORNER CAFE"
+      }
+    ],
+    "posted": []
+  },
+  "problems": [
+    "Authentication failed for Northbank - Jo"
+  ]
+}

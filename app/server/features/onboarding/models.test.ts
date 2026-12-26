@@ -13,7 +13,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Schema } from "effect";
-import { SimpleFinDiscoveryResponse, mapDiscovered, simpleFinRequestAuth } from "./models";
+import { SimpleFinDiscoveryResponse, mapDiscovered, providerProblems, simpleFinRequestAuth } from "./models";
 
 describe("simpleFinRequestAuth", () => {
   it.each([
@@ -112,5 +112,19 @@ describe("mapDiscovered errors passthrough", () => {
     });
     const discovered = mapDiscovered(response);
     assert.deepStrictEqual(discovered.errors, []);
+  });
+});
+
+// Guarded: only the deprecated `errors` was read, so a bank reported through `errlist` failed with no reason.
+describe("providerProblems", () => {
+  const signIn = { code: "con.auth", msg: "Authentication failed for My Bank - Jim" };
+  it.each([
+    { name: "reads errlist, and does not repeat it from errors", response: { errlist: [signIn], errors: [signIn.msg] }, expected: [signIn.msg] },
+    { name: "falls back to errors when errlist is missing", response: { errors: ["Old style"] }, expected: ["Old style"] },
+    { name: "falls back to errors when errlist is empty", response: { errlist: [], errors: ["Old style"] }, expected: ["Old style"] },
+    { name: "leaves out messages meant for the developer", response: { errlist: [{ code: "gen.api", msg: "Use a shorter range" }, signIn] }, expected: [signIn.msg] },
+    { name: "is empty for a clean pull", response: {}, expected: [] },
+  ])("$name", ({ response, expected }) => {
+    assert.deepStrictEqual(providerProblems(response), expected);
   });
 });

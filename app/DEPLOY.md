@@ -195,16 +195,20 @@ the Cosmos client exists — the sequence below.
 
 ## Connect a bank + sync (all from the UI, no devtools)
 
-1. **Accounts → Manage accounts → Connect.** Paste your SimpleFIN **setup token** and pick a **Backfill
-   history from** date (defaults to one year back). Discovered accounts arrive at
-   `enrollment='discovered'` — nothing is auto-enabled. Enable the ones you want; each account's first
-   pull loads history from that backfill date automatically.
-2. **Backfill is in the UI now** (the date picker above), so the old `SIMPLEFIN_START_DATE` env dance is
-   no longer needed for new connects. The env var still works as a process-wide fallback for the
-   single-connection `real-run.ts` path.
+1. **Accounts → Manage → Connect.** Paste your SimpleFIN **setup token**. Discovered accounts arrive at
+   `enrollment='discovered'` and nothing is enabled for you. Enable the ones you want; each account's first
+   pull reaches back about 90 days, the most SimpleFIN sends for one request. **First sync starts from** can
+   only make that shorter.
+2. **Older history**, if your bank gives SimpleFIN any: ask for it once, after enabling the accounts. This
+   makes one SimpleFIN call per connection for every 88 days, out of the 24 a day, so a year costs 5.
+   ```bash
+   curl -X POST https://<your-server>/api/sync/backfill -H "Authorization: Bearer $AGENT_API_TOKEN" \
+     -H "Content-Type: application/json" -d "{\"start_date\": $(date -d '1 year ago' +%s)}"
+   ```
 3. **Ongoing:** the scheduler pulls every `SYNC_INTERVAL_MINUTES` (default **1440 = daily**). SimpleFIN
    caps at **24 calls/24h**; sync pulls **once per connection** (not per account — `/accounts` returns a
    whole connection at once), so a daily tick uses ~1 call per bank with room for manual **Sync now**.
+   When SimpleFIN reports a bank that needs a new sign-in, the Accounts page names the bank until a sync is clean.
 
 ## Agent access (production)
 

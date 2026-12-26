@@ -3,6 +3,8 @@ Kumbara files every charge from a merchant in one tap, so a month sorts in a few
 
 Kumbara is a free, self-hosted alternative to Copilot Money and Monarch. You run Kumbara in Docker on your own server, and Kumbara pulls US and Canadian bank data through [SimpleFIN](https://www.simplefin.org/) (about $15 a year, paid to SimpleFIN).
 
+One install is for one household, and everyone who signs in sees the same data. Kumbara doesn't convert currencies: 100 Canadian dollars shows as $100 and counts the same as 100 US dollars.
+
 <p align="center"><b><a href="https://kumbara-demo.armanckeser.com/">Click around the live demo →</a></b> &nbsp;<sub>fake household, runs entirely in your browser</sub></p>
 
 <p align="center">
@@ -26,6 +28,7 @@ Kumbara is a free, self-hosted alternative to Copilot Money and Monarch. You run
 - Pairs transfers between your own accounts, so they never count as spending.
 - Needs / Wants / Savings budget with what's left per day.
 - Tracks stock grants, investments, and paychecks from gross to net.
+- Imports a CSV from a bank that doesn't sync, and exports every transaction to a CSV.
 - Answers questions from your own AI client: an MCP server for Claude Desktop and Cursor, and a skill for coding agents. Your assistant can also write a data story with charts for the Stories page.
 
 ### Things to try in the demo
@@ -81,7 +84,7 @@ If Kumbara is useful to you, starring the repo helps other people find Kumbara, 
 
 ## Install
 
-Docker Compose 2.34 or newer, on a Raspberry Pi or any server. One household per install.
+Docker Compose 2.34 or newer, on a Raspberry Pi or any server.
 
 ```sh
 echo "AUTH_PASSWORD=choose-a-password" > .env
@@ -115,12 +118,21 @@ Read this before you put bank data in Kumbara.
 - **Only the app port is published.** Postgres and Electric listen only on the stack's own Docker network. Set `DB_PASSWORD` before the first start to replace the default database password.
 - **What leaves your server:**
   - SimpleFIN: Kumbara pulls your transactions once a day (`SYNC_INTERVAL_MINUTES`).
-  - Merchant logos: after each sync, the server guesses `<merchant>.com` for new merchants and loads that page to check the page title. Your browser then loads logos from Google's favicon service, which sees the merchant's domain. `DOMAIN_GUESS=off` stops the guesses.
+  - Merchant logos: after each sync, the server guesses `<merchant>.com` for new merchants and loads that page to check the page title. Your browser then loads logos from Google's favicon service, which sees the merchant's domain. Your banks' domains go to Google the same way. `DOMAIN_GUESS=off` stops the guessing, but logos still load from Google. To stop those too, block `www.google.com/s2/favicons` in your browser. Kumbara then shows an icon or an initial.
   - Stock prices: Kumbara asks Yahoo Finance for quotes on the tickers you hold.
-- The agent token under **Settings → Agent access** can read every transaction. Kumbara shows the token only to a signed-in browser, and **New token** there retires the old one at once.
+  - Notifications, if you turn them on: delivered, encrypted, through the push service of your browser's maker.
+- **Your SimpleFIN access URL is stored unencrypted** in Kumbara's own database. Anyone with the database or a backup can use the URL to read your bank transactions until you revoke access at SimpleFIN. Queries that agents write for Stories can't read the URL.
+- **The agent token can change your data.** The skill only reads, and the MCP server only writes stories. But any program with the token from **Settings → Agent access** can also edit transactions or delete accounts. Only a signed-in browser can see the token. **New token** replaces the old token at once, unless you set the token in `.env`.
 - Kumbara sends no telemetry.
 - Kumbara was built with AI coding agents (Claude Code) and has a test suite that runs in CI. Report security problems privately through [SECURITY.md](SECURITY.md).
 
+## When to pick something else
+
+These apps overlap. Each line is a reason to start with that one.
+
+- **[Actual](https://github.com/actualbudget/actual)**: you want envelope budgeting, or a Windows, Mac or Linux app that works without a server.
+- **[Sure](https://github.com/we-promise/sure)**: you want a Mac app, or a phone app for checking balances. Sure is a community fork of Maybe Finance, which is no longer developed.
+- **[Securo](https://github.com/securo-finance/securo)**: you want personal and small-business money in one app, or banks in Brazil or Europe. Securo also handles several currencies and gives each person a login and role.
 
 <details>
 <summary>Kumbara vs. Actual Budget</summary>
@@ -131,7 +143,7 @@ Read this before you put bank data in Kumbara.
 | **Budget style** | Needs / Wants / Savings with what's left per day | Zero-based envelopes |
 | **Stock plans (RSUs)** | Grants, vesting schedules, value of what's still coming | Not built in |
 | **AI agents** | MCP server (reads, plus data stories) and a skill for coding agents; every action is an API call | Node API for scripts |
-| **Bank sync** | SimpleFIN (US/Canada) | SimpleFIN, GoCardless |
+| **Bank sync** | SimpleFIN (US/Canada) | SimpleFIN (US/Canada), Enable Banking (Europe), Pluggy (Brazil), Akahu (New Zealand) |
 
 </details>
 

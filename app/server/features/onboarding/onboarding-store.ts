@@ -212,12 +212,29 @@ export class OnboardingStore extends Context.Service<OnboardingStore>()(
         );
       });
 
-      /** Mark a connection degraded (best-effort; called when a first pull fails). */
-      const markConnectionError = Effect.fn("OnboardingStore.markConnectionError")(function* (
+      /** Keep what a connection's last pull reported, or clear it when the pull was clean. */
+      const recordConnectionProblems = Effect.fn("OnboardingStore.recordConnectionProblems")(function* (
         connectionId: ConnectionId,
-        message: string,
+        problems: ReadonlyArray<string>,
       ) {
-        yield* sql`UPDATE connection SET status = 'error', last_error = ${message} WHERE id = ${connectionId}`;
+        yield* sql`
+          UPDATE connection SET
+            status = ${problems.length === 0 ? "active" : "error"},
+            last_error = ${problems.length === 0 ? null : problems.join("\n")}
+          WHERE id = ${connectionId}
+        `;
+      });
+
+      /** What the last sync reported, one message per line of `last_error`. A connection with no enabled
+       *  account no longer syncs, so its last message is left out. */
+      const connectionProblems = Effect.fn("OnboardingStore.connectionProblems")(function* () {
+        const rows = yield* sql<{ last_error: string }>`
+          SELECT c.last_error FROM connection c
+          WHERE c.last_error IS NOT NULL
+            AND EXISTS (SELECT 1 FROM account a WHERE a.connection_id = c.id AND a.enrollment = 'enabled')
+          ORDER BY c.created_at
+        `;
+        return rows.flatMap((row) => row.last_error.split("\n"));
       });
 
       return {
@@ -228,7 +245,8 @@ export class OnboardingStore extends Context.Service<OnboardingStore>()(
         setEnrollment,
         connectionForAccount,
         enabledConnectedAccounts,
-        markConnectionError,
+        recordConnectionProblems,
+        connectionProblems,
       } as const;
     }),
   },

@@ -64,6 +64,7 @@ export async function demoGet<T = unknown>(path: string): Promise<T> {
   if (route === "transactions/trips") return (await demoTrips()) as T;
   // The demo household has no stories (the list reads the empty `story` seed).
   if (route.startsWith("stories/")) return Promise.reject(new Error("demo: no stories"));
+  if (route === "connections/problems") return { problems: [] } as T;
   // The demo authors no standing rules.
   if (route === "rules") return { rules: [] } as T;
   return Promise.reject(new Error(`demo: unhandled GET /${path}`));

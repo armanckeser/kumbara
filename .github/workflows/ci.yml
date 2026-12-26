@@ -6,9 +6,17 @@ on:
   pull_request:
     branches: [main]
 
+# A newer push to a pull request stops the run it replaces.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The repository variable CI_RUNNER names a self-hosted runner's label, which costs no Actions minutes.
+# Unset, as in the public mirror, jobs run on GitHub's machines. Never set it in a public repo: any
+# fork's pull request would run on that machine.
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     # The *.db.test.ts suites skip themselves without a database.
     services:
       postgres:

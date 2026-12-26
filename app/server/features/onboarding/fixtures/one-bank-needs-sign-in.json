@@ -1,0 +1,25 @@
+{
+  "accounts": [
+    {
+      "id": "ACT-fixture-needs-sign-in",
+      "name": "Northbank Checking",
+      "currency": "USD",
+      "balance": "120.00",
+      "org": {
+        "name": "Northbank",
+        "domain": "northbank.example"
+      }
+    }
+  ],
+  "errlist": [
+    {
+      "code": "con.auth",
+      "msg": "Authentication failed for Southbank - Jo",
+      "conn_id": "CON-fixture-southbank"
+    },
+    {
+      "code": "gen.api",
+      "msg": "The date range is wider than recommended"
+    }
+  ]
+}

@@ -52,11 +52,32 @@ export const SimpleFinDiscoveredAccount = Schema.Struct({
 );
 export type SimpleFinDiscoveredAccount = typeof SimpleFinDiscoveredAccount.Type;
 
-/** The top-level `/accounts` response. `errlist` (v2 structured errors) is decoded so a connector can
- *  surface provider-side errors rather than silently dropping them. */
+/** What went wrong on SimpleFIN's side (docs/simplefin-protocol.md). `code` is `gen.*`, `con.*` or `act.*`;
+ *  `msg` is written for the user and names the bank ("Authentication failed for My Bank - Jim"). */
+export const SimpleFinError = Schema.Struct({
+  code: Schema.String,
+  msg: Schema.String,
+});
+
+/** The error fields of an `/accounts` response. `errors` is the deprecated form, still sent. */
+export const simpleFinErrorFields = {
+  errlist: Schema.optionalKey(Schema.Array(SimpleFinError)),
+  errors: Schema.optionalKey(Schema.Array(Schema.String)),
+};
+
+/** The problems to show the user. `errlist` wins when it says anything; `gen.api` is about our request, not their bank. */
+export const providerProblems = (response: {
+  readonly errlist?: ReadonlyArray<typeof SimpleFinError.Type>;
+  readonly errors?: ReadonlyArray<string>;
+}): ReadonlyArray<string> =>
+  response.errlist === undefined || response.errlist.length === 0
+    ? (response.errors ?? [])
+    : response.errlist.filter((error) => error.code !== "gen.api").map((error) => error.msg);
+
+/** The top-level `/accounts` response. */
 export const SimpleFinDiscoveryResponse = Schema.Struct({
   accounts: Schema.Array(SimpleFinDiscoveredAccount),
-  errors: Schema.optionalKey(Schema.Array(Schema.String)),
+  ...simpleFinErrorFields,
 });
 export type SimpleFinDiscoveryResponse = typeof SimpleFinDiscoveryResponse.Type;
 
@@ -177,10 +198,10 @@ const accountFrom = (account: SimpleFinDiscoveredAccount): DiscoveredAccount => 
 };
 
 /** Map a decoded SimpleFIN response onto the domain discovery result. Pure. `errors` is carried through
- *  (defaulting to [] when the bridge omitted it) so the flow can surface a provider reason for an empty
+ *  so the flow can surface a provider reason for an empty
  *  discovery rather than dropping it. */
 export const mapDiscovered = (response: SimpleFinDiscoveryResponse): DiscoveredAccounts =>
   new DiscoveredAccounts({
     accounts: response.accounts.map(accountFrom),
-    errors: response.errors ?? [],
+    errors: providerProblems(response),
   });

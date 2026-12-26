@@ -42,11 +42,31 @@ export function redirectToLogin(): void {
   window.location.assign("/auth/login");
 }
 
+/** A refused request. `body` is the server's JSON, so a caller can show the reason it gives. */
+export class ApiError extends Error {
+  readonly body: unknown;
+  constructor(message: string, body: unknown) {
+    super(message);
+    this.body = body;
+  }
+}
+
+async function refusal(request: string, res: Response): Promise<ApiError> {
+  const text = await res.text();
+  let body: unknown = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // A proxy's HTML error page: the message still carries it.
+  }
+  return new ApiError(`${request} failed: ${res.status} ${text}`, body);
+}
+
 export async function apiGet<T = unknown>(path: string): Promise<T> {
   if (DEMO) return demoGet<T>(path);
   const res = await fetch(`${API_URL}/api/${path}`, { credentials: CREDENTIALS });
   if (res.status === 401) redirectToLogin();
-  if (!res.ok) throw new Error(`GET /${path} failed: ${res.status} ${await res.text()}`);
+  if (!res.ok) throw await refusal(`GET /${path}`, res);
   return res.json();
 }
 
@@ -59,7 +79,7 @@ export async function apiPost<T = unknown>(path: string, body: unknown): Promise
     body: JSON.stringify(body),
   });
   if (res.status === 401) redirectToLogin();
-  if (!res.ok) throw new Error(`POST /${path} failed: ${res.status} ${await res.text()}`);
+  if (!res.ok) throw await refusal(`POST /${path}`, res);
   return res.json();
 }
 
@@ -81,7 +101,7 @@ export async function apiPatch<T = unknown>(path: string, id: string, body: unkn
     body: JSON.stringify(body),
   });
   if (res.status === 401) redirectToLogin();
-  if (!res.ok) throw new Error(`PATCH /${path}/${id} failed: ${res.status} ${await res.text()}`);
+  if (!res.ok) throw await refusal(`PATCH /${path}/${id}`, res);
   return res.json();
 }
 
@@ -89,7 +109,7 @@ export async function apiDelete<T = unknown>(path: string, id: string): Promise<
   if (DEMO) return demoWrite<T>();
   const res = await fetch(`${API_URL}/api/${path}/${id}`, { method: "DELETE", credentials: CREDENTIALS });
   if (res.status === 401) redirectToLogin();
-  if (!res.ok) throw new Error(`DELETE /${path}/${id} failed: ${res.status} ${await res.text()}`);
+  if (!res.ok) throw await refusal(`DELETE /${path}/${id}`, res);
   return res.json();
 }
 

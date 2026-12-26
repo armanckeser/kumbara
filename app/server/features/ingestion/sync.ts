@@ -73,6 +73,8 @@ export interface SyncSummary {
   readonly accounts: ReadonlyArray<AccountSyncResult>;
   readonly links: LinkDetectionSummary;
   readonly paychecks: ApplyPendingResult;
+  /** What to tell the user about banks that sent nothing or not everything. */
+  readonly problems: ReadonlyArray<string>;
 }
 
 /**
@@ -108,6 +110,7 @@ export const runSync = Effect.fn("ingestion.runSync")(function* (
   const connections = groupByConnection(wanted);
 
   const results: AccountSyncResult[] = [];
+  const problems: string[] = [];
   for (const group of connections) {
     const accessUrl = group[0].access_url;
     const selectors = group.map((account) => account.sfin_account_id);
@@ -118,19 +121,18 @@ export const runSync = Effect.fn("ingestion.runSync")(function* (
     // syncs). A connection-level failure (auth, unreachable) fails ALL its accounts together and flags
     // the connection; per-account isolation still holds ACROSS connections.
     const outcome = yield* feed.loadConnection(selectors, accessUrl, syncStartDate(nowIso)).pipe(
-      Effect.map((batches) => ({ ok: true as const, batches })),
+      Effect.map((pull) => ({ ok: true as const, ...pull })),
       Effect.catch((error) =>
-        Effect.gen(function* () {
-          const message = error instanceof Error ? error.message : String(error);
-          const connectionId = yield* decodeConnectionId(group[0].connection_id).pipe(
-            Effect.orElseSucceed(() => null),
-          );
-          if (connectionId !== null) {
-            yield* onboarding.markConnectionError(connectionId, message).pipe(Effect.ignore);
-          }
-          return { ok: false as const, message };
-        }),
+        Effect.succeed({ ok: false as const, message: error instanceof Error ? error.message : String(error) }),
       ),
+    );
+
+    // Kept on the connection, because most syncs run on a schedule with nobody watching.
+    const reported = outcome.ok ? outcome.problems : [`Kumbara couldn't read SimpleFIN: ${outcome.message}`];
+    problems.push(...reported);
+    yield* decodeConnectionId(group[0].connection_id).pipe(
+      Effect.flatMap((connectionId) => onboarding.recordConnectionProblems(connectionId, reported)),
+      Effect.ignore,
     );
 
     if (!outcome.ok) {
@@ -186,6 +188,7 @@ export const runSync = Effect.fn("ingestion.runSync")(function* (
     accounts: results,
     links,
     paychecks,
+    problems,
   };
   return summary;
 });

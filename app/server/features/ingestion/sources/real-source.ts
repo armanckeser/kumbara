@@ -19,7 +19,7 @@ import { Money } from "../../../../domain/common";
 // onboarding/models.ts (R8: one definition of the provider org). The account/response shapes below are
 // the INGESTION pull specifically — they carry `transactions`, which discovery (balances-only) omits —
 // so they stay local but compose the shared org rather than redeclaring it.
-import { SimpleFinOrg, simpleFinRequestAuth } from "../../onboarding/models";
+import { providerProblems, simpleFinErrorFields, SimpleFinOrg, simpleFinRequestAuth } from "../../onboarding/models";
 
 const decodeMoney = Schema.decodeUnknownSync(Money);
 
@@ -58,22 +58,9 @@ const SimpleFinAccount = Schema.Struct({
 }).pipe(Schema.encodeKeys({ balance_date: "balance-date" }));
 type SimpleFinAccount = typeof SimpleFinAccount.Type;
 
-// A structured v2 error (docs/simplefin-protocol.md): code is `gen.*`/`con.*`/`act.*`. Decoded so a
-// broken provider (an investment account "act.failed", a connection "con.auth") is surfaced, not
-// silently dropped.
-class SimpleFinError extends Schema.Class<SimpleFinError>("kumbara/ingestion/SimpleFinError")({
-  code: Schema.String,
-  msg: Schema.String,
-  conn_id: Schema.optionalKey(Schema.String),
-  account_id: Schema.optionalKey(Schema.String),
-}) {}
-
 class SimpleFinResponse extends Schema.Class<SimpleFinResponse>("kumbara/ingestion/SimpleFinResponse")({
   accounts: Schema.Array(SimpleFinAccount),
-  // `errlist` is the current v2 error shape; `errors` (string array) is DEPRECATED but the bridge still
-  // sends it (§0.3), so accept both. Both optional — a clean pull omits them.
-  errlist: Schema.optionalKey(Schema.Array(SimpleFinError)),
-  errors: Schema.optionalKey(Schema.Array(Schema.String)),
+  ...simpleFinErrorFields,
 }) {}
 
 const decodeResponse = Schema.decodeUnknownEffect(SimpleFinResponse);
@@ -246,9 +233,10 @@ export const RealFeedSourceLayer = Layer.effect(FeedSource)(
         const label = accountSelectors[0] ?? "connection";
         const decoded = yield* fetchAll(accessUrl, startDate, endDate, label);
         const wanted = new Set(accountSelectors);
-        return decoded.accounts
-          .filter((account) => wanted.has(account.id))
-          .map(feedBatchFrom);
+        return {
+          batches: decoded.accounts.filter((account) => wanted.has(account.id)).map(feedBatchFrom),
+          problems: providerProblems(decoded),
+        };
       }),
     };
   }),

@@ -1,0 +1,10 @@
+{
+  "accounts": [],
+  "errlist": [
+    {
+      "code": "con.auth",
+      "msg": "Authentication failed for Northbank - Jo",
+      "conn_id": "CON-fixture-northbank"
+    }
+  ]
+}

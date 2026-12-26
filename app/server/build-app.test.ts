@@ -1,7 +1,7 @@
 // What the production server must not expose, checked on the real route table. No request reaches a store, so
 // an empty runtime is enough.
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Layer, ManagedRuntime } from "effect";
 import { buildApp } from "./build-app";
 
@@ -28,5 +28,41 @@ describe("buildApp", () => {
       headers: { origin: "https://evil.example" },
     });
     expect(response.status).toBe(403);
+  });
+});
+
+describe("Electric proxy", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  /** Loads the app fresh, since it reads the environment once at import, and answers for Electric. */
+  async function requestShape(secret: string | undefined, status: number) {
+    vi.resetModules();
+    vi.stubEnv("ELECTRIC_SECRET", secret);
+    const electric = vi.fn(async (_url: string) => new Response("[]", { status }));
+    vi.stubGlobal("fetch", electric);
+    const fresh = await import("./build-app");
+    const response = await fresh.buildApp(runtime).request("/api/electric/account?offset=-1&secret=guess");
+    return { response, sent: new URL(String(electric.mock.calls[0]?.[0])).searchParams };
+  }
+
+  it("sends the server's secret, never one from the browser", async () => {
+    const { response, sent } = await requestShape("real", 200);
+    expect(response.status).toBe(200);
+    expect(sent.getAll("secret")).toEqual(["real"]);
+  });
+
+  it("sends no secret when none is set", async () => {
+    const { sent } = await requestShape(undefined, 200);
+    expect(sent.has("secret")).toBe(false);
+  });
+
+  it("does not tell the browser to sign in when Electric refuses the server", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { response } = await requestShape("wrong", 401);
+    expect(response.status).toBe(502);
   });
 });

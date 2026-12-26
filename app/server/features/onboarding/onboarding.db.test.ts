@@ -26,6 +26,9 @@ import { OnboardingStore, OnboardingStoreLayer } from "./onboarding-store";
 import { runConnect, runEnableAccount } from "./flows";
 import { IngestStoreLayer } from "../ingestion/ingest-store";
 import { FixtureSourceLayer } from "../ingestion/feed-source";
+import { runSync } from "../ingestion/sync";
+import { LinksStoreLayer } from "../links/links-store";
+import { PaycheckStoreLayer } from "../paychecks/paycheck-store";
 import { MerchantResolverLayer } from "../normalization/merchant-resolver";
 import { CategorizationStoreLayer } from "../categorization/categorization-store";
 
@@ -45,6 +48,8 @@ if (TEST_DATABASE_URL === undefined) {
   const TestLayer = Layer.mergeAll(
     OnboardingStoreLayer,
     IngestStoreLayer,
+    Layer.provide(LinksStoreLayer, PlatformLayer),
+    Layer.provide(PaycheckStoreLayer, PlatformLayer),
     Layer.provide(FixtureConnectorLayer, PlatformLayer),
     Layer.provide(FixtureSourceLayer, PlatformLayer),
     Layer.provide(MerchantResolverLayer, PlatformLayer),
@@ -224,6 +229,49 @@ if (TEST_DATABASE_URL === undefined) {
           // The ACT-fixture-checking ingestion fixture's "posted" batch has 2 transactions.
           assert.strictEqual(txnCount, 2);
           return Effect.void;
+        }),
+      ),
+    );
+
+    it.effect("connecting reads errlist, for one bank of several and for a bank that sent nothing", () =>
+      withRollback(
+        Effect.gen(function* () {
+          const partial = yield* runConnect(fixtureToken("one-bank-needs-sign-in"));
+          assert.strictEqual(partial.discovered, 1);
+          assert.deepStrictEqual(partial.errors, ["Authentication failed for Southbank - Jo"]);
+          const total = yield* Effect.flip(runConnect(fixtureToken("empty-with-errlist")));
+          assert.instanceOf(total, ConnectorDiscoverError);
+          assert.strictEqual(total.message, "Authentication failed for Northbank - Jo");
+        }),
+      ),
+    );
+
+    // Guarded: a sync that SimpleFIN answered with "sign in again" looked like a clean one, and most syncs run
+    // on a schedule with nobody reading the reply.
+    it.effect("a sync keeps the bank that needs signing in, until a clean sync or the account is turned off", () =>
+      withRollback(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient;
+          const store = yield* OnboardingStore;
+          const { connection_id } = yield* runConnect(fixtureToken("one-bank-needs-sign-in"));
+          const [row] = yield* sql<{ id: string }>`SELECT id FROM account WHERE connection_id = ${connection_id}`;
+          const accountId = toAccountId(row.id);
+          yield* store.setEnrollment(accountId, "enabled");
+          const mine = "Authentication failed for Northbank - Jo";
+
+          const summary = yield* runSync(NOW, [row.id]);
+          assert.strictEqual(summary.synced, 1);
+          assert.deepStrictEqual(summary.problems, [mine]);
+          assert.include(yield* store.connectionProblems(), mine);
+
+          yield* store.setEnrollment(accountId, "disabled");
+          assert.notInclude(yield* store.connectionProblems(), mine);
+
+          // The same connection, now answering cleanly.
+          yield* store.setEnrollment(accountId, "enabled");
+          yield* sql`UPDATE account SET sfin_account_id = 'ACT-fixture-brokerage-snapshot' WHERE id = ${accountId}`;
+          assert.deepStrictEqual((yield* runSync(NOW, [row.id])).problems, []);
+          assert.notInclude(yield* store.connectionProblems(), mine);
         }),
       ),
     );

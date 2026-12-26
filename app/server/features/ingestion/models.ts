@@ -122,7 +122,15 @@ export class FixtureFile extends Schema.Class<FixtureFile>("kumbara/ingestion/Fi
   // Optional positions for an investment-account fixture — lets a synthetic fixture exercise the whole
   // holdings ingest path (R9) without touching real data. Absent for ordinary cash/credit fixtures.
   holdings: Schema.optionalKey(Schema.Array(FeedHolding)),
+  /** What SimpleFIN would report next to the account, e.g. a bank that needs a new sign-in. */
+  problems: Schema.optionalKey(Schema.Array(Schema.String)),
 }) {}
+
+/** One pull of a connection: the accounts that came back, and what SimpleFIN says went wrong with others. */
+export interface ConnectionPull {
+  readonly batches: ReadonlyArray<FeedBatch>;
+  readonly problems: ReadonlyArray<string>;
+}
 
 /** A normalized SimpleFinTxn ready for the reconcile decision. `merchant_id`/`payee` are the KB
  *  resolution result (Pitch 03): merchant_id points at the resolved `merchant` row (null on a KB miss),

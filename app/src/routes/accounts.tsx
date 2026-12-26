@@ -4,7 +4,7 @@ import { PageHeader } from "@/app/page-header";
 import { HeroMoney, Money } from "@/components/money";
 import { wealthSplit } from "@/features/home/home-summary";
 import { useLiveQuery } from "@tanstack/react-db";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { accountCollection, institutionCollection, institutionLabel, type Account } from "../lib/collections";
@@ -17,7 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../components/ui/dialog";
-import { apiPost } from "../lib/api";
+import { ApiError, apiGet, apiPost } from "../lib/api";
 import {
   type AccountItem,
   type AccountJoins,
@@ -38,6 +38,7 @@ import {
   searchSchema,
 } from "../features/accounts/registry";
 import { AccountEditDrawer } from "../features/accounts/account-edit-drawer";
+import { CsvImportDialog } from "../features/accounts/csv-import-dialog";
 import { AccountBulkCommands } from "../features/accounts/account-bulk-commands";
 import {
   DataTable,
@@ -52,6 +53,8 @@ export const Route = createFileRoute("/accounts")({
   component: AccountsPage,
   validateSearch: searchSchema,
 });
+
+const isDemo = import.meta.env.VITE_DEMO === "1";
 
 function AccountsPage() {
   const navigate = useNavigate({ from: Route.fullPath });
@@ -124,6 +127,16 @@ function AccountsPage() {
   // Dialog open state for the on-demand Connect / Add-account forms (no longer always-open panels).
   const [connectOpen, setConnectOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+
+  // What the last sync could not get. Most syncs run on a schedule, so ask on load too.
+  const [problems, setProblems] = useState<readonly string[]>([]);
+  useEffect(() => {
+    apiGet<{ problems: readonly string[] }>("connections/problems").then(
+      (reply) => setProblems(reply.problems),
+      () => undefined, // nothing to add to a page whose own data still streams
+    );
+  }, []);
 
   const openAccount = useCallback(
     (item: AccountItem) => {
@@ -152,7 +165,7 @@ function AccountsPage() {
       <PageHeader
         actions={
         <>
-          <SyncButton />
+          <SyncButton onSynced={setProblems} />
           {manageMode && (
             <>
               <Button variant="outline" size="sm" onClick={() => setConnectOpen(true)}>
@@ -161,6 +174,11 @@ function AccountsPage() {
               <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
                 Add account
               </Button>
+              {!isDemo && (
+                <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+                  Import CSV
+                </Button>
+              )}
             </>
           )}
           <Button
@@ -174,11 +192,22 @@ function AccountsPage() {
         }
       />
 
+      {problems.length > 0 && (
+        <div role="alert" className="mb-6 flex flex-col gap-1 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
+          <p className="font-medium">The last sync couldn't get everything</p>
+          <ProblemList problems={problems} />
+          <p className="text-text-secondary">
+            If a bank needs you to sign in again, do that in your SimpleFIN account, then tap Sync now.
+          </p>
+        </div>
+      )}
+
       {items.length > 0 && !manageMode && <WealthHero items={items} />}
 
       {items.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border p-10 text-center text-sm text-text-muted">
-          No accounts yet. Add one from <span className="font-medium">Manage</span>.
+          No accounts yet. Connect a bank, import a CSV or add an account by hand from{" "}
+          <span className="font-medium">Manage</span>.
         </div>
       ) : (
         <FilterProvider<AccountItem, string>
@@ -227,14 +256,26 @@ function AccountsPage() {
 
       <ConnectDialog open={connectOpen} onOpenChange={setConnectOpen} />
       <AddAccountDialog open={addOpen} onOpenChange={setAddOpen} />
+      <CsvImportDialog accounts={accounts} open={importOpen} onOpenChange={setImportOpen} />
     </div>
   );
 }
 
+/** SimpleFIN's own messages, which name the bank. */
+function ProblemList({ problems }: { problems: readonly string[] }) {
+  return (
+    <ul className="list-disc pl-5 wrap-anywhere">
+      {problems.map((problem, index) => (
+        <li key={index}>{problem}</li>
+      ))}
+    </ul>
+  );
+}
+
 /** Pull every enabled connected account, then reconcile links, in one tap. New rows stream in via Electric
- *  (no manual refetch). Reports how many accounts synced / failed; a failed bank surfaces its message so the
- *  user knows which connection needs attention. */
-function SyncButton() {
+ *  (no manual refetch). Reports how many accounts synced / failed, and hands the page what SimpleFIN
+ *  said went wrong, so the user knows which bank needs attention. */
+function SyncButton({ onSynced }: { onSynced: (problems: readonly string[]) => void }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
@@ -242,12 +283,15 @@ function SyncButton() {
     setBusy(true);
     setNote(null);
     try {
-      const summary = await apiPost<{ synced: number; failed: number }>("sync", {});
+      const summary = await apiPost<{ synced: number; failed: number; problems: readonly string[] }>("sync", {});
+      onSynced(summary.problems);
       setNote(
         summary.failed > 0
           ? `Synced ${summary.synced}, ${summary.failed} failed`
           : summary.synced === 0
-            ? "Nothing to sync"
+            ? summary.problems.length > 0
+              ? "Nothing synced"
+              : "Nothing to sync"
             : `Synced ${summary.synced} account${summary.synced === 1 ? "" : "s"}`,
       );
     } catch (cause) {
@@ -255,7 +299,7 @@ function SyncButton() {
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [onSynced]);
 
   return (
     <div className="flex items-center gap-2">
@@ -270,40 +314,49 @@ function SyncButton() {
 
 /** Paste a base64 SimpleFIN setup token to claim a connection and discover its accounts. The discovered
  *  accounts stream in via Electric as 'discovered' — none are auto-enabled. */
-/** Default the backfill picker to one year back — a sensible history window that fills the budget/ledger
- *  on first sync without asking the user to reason about dates. YYYY-MM-DD for an <input type="date">. */
-function oneYearAgoDate(): string {
+/** The earliest day the first sync can reach: SimpleFIN cuts one request to its last ~90 days, and the first
+ *  sync is one request. YYYY-MM-DD for an <input type="date">. */
+function earliestFirstSync(): string {
   const now = new Date();
-  const oneYearAgo = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
-  return oneYearAgo.toISOString().slice(0, 10);
+  return localIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 89));
 }
+
+/** Why connecting failed, in the server's words. */
+const connectFailure = (cause: unknown): string => {
+  const body = cause instanceof ApiError ? (cause.body as { error?: string; detail?: string } | null) : null;
+  // SimpleFIN takes a setup token once, and nothing was saved.
+  if (body?.error === "discovery failed") {
+    return `${body.detail}. This setup token can't be used again. Check the bank in your SimpleFIN account, then create a new token there.`;
+  }
+  return body?.detail ?? body?.error ?? "Kumbara didn't answer. Try again.";
+};
 
 function ConnectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [token, setToken] = useState("");
-  // Backfill-from date (YYYY-MM-DD). Threaded to the bridge as ?start-date=<unix seconds> so the first
-  // pull loads history, not just the bridge's minimal recent window. Empty = let the server default.
-  const [backfillDate, setBackfillDate] = useState(oneYearAgoDate);
+  // Sent to SimpleFIN as start-date. Without one it returns only the last day or so, so a cleared field
+  // falls back to the earliest day.
+  const [backfillDate, setBackfillDate] = useState(earliestFirstSync);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [found, setFound] = useState<{ discovered: number; errors: readonly string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function connect() {
     if (token.trim().length === 0) return;
     setBusy(true);
-    setMessage(null);
+    setFound(null);
     setError(null);
     try {
-      // Convert the picked local date to unix SECONDS (SimpleFIN's start-date unit). Omit when cleared.
-      const startDate =
-        backfillDate.length > 0 ? Math.floor(new Date(backfillDate).getTime() / 1000) : undefined;
-      const summary = await apiPost<{ discovered: number }>("connections/claim", {
-        setup_token: token.trim(),
-        ...(startDate !== undefined ? { start_date: startDate } : {}),
-      });
-      setMessage(`Found ${summary.discovered} account(s). Enable the ones you want.`);
+      // Convert the picked local date to unix SECONDS (SimpleFIN's start-date unit).
+      const from = backfillDate === "" ? earliestFirstSync() : backfillDate;
+      setFound(
+        await apiPost<{ discovered: number; errors: readonly string[] }>("connections/claim", {
+          setup_token: token.trim(),
+          start_date: Math.floor(new Date(from).getTime() / 1000),
+        }),
+      );
       setToken("");
     } catch (cause) {
-      setError(String(cause));
+      setError(connectFailure(cause));
     } finally {
       setBusy(false);
     }
@@ -326,24 +379,37 @@ function ConnectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
             className="font-mono text-xs"
           />
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-text-secondary">Backfill history from</span>
+            <span className="text-text-secondary">First sync starts from</span>
             <Input
               type="date"
               value={backfillDate}
+              min={earliestFirstSync()}
               max={localIsoDate()}
               onChange={(event) => setBackfillDate(event.target.value)}
             />
             <span className="text-xs text-text-muted">
-              Defaults to one year ago.
+              The first sync reaches back about 90 days, the most SimpleFIN sends at once.
             </span>
           </label>
           <Button onClick={connect} disabled={busy || token.trim().length === 0}>
             {busy ? "Connecting…" : "Connect"}
           </Button>
         </div>
-        {message !== null && <p className="text-xs text-text-secondary">{message}</p>}
+        {found !== null && (
+          <div className="flex flex-col gap-1 text-xs text-text-secondary">
+            <p>
+              Found {found.discovered} account{found.discovered === 1 ? "" : "s"}. Enable the ones you want.
+            </p>
+            {found.errors.length > 0 && (
+              <>
+                <p>SimpleFIN couldn't reach everything:</p>
+                <ProblemList problems={found.errors} />
+              </>
+            )}
+          </div>
+        )}
         {error !== null && (
-          <p className="rounded-md bg-danger/10 px-3 py-2 font-mono text-xs text-danger">{error}</p>
+          <p className="rounded-md bg-danger/10 px-3 py-2 text-xs text-danger wrap-anywhere">{error}</p>
         )}
       </DialogContent>
     </Dialog>

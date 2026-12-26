@@ -137,7 +137,7 @@ export const runBackfill = Effect.fn("ingestion.runBackfill")(function* (
     const outcome = yield* feed
       .loadConnection(call.selectors, call.accessUrl, call.window.start, call.window.end)
       .pipe(
-        Effect.map((batches) => ({ ok: true as const, batches })),
+        Effect.map(({ batches }) => ({ ok: true as const, batches })),
         Effect.catch((error) =>
           Effect.succeed({
             ok: false as const,

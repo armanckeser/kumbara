@@ -56,8 +56,9 @@ import {
 import { runIngestRequest } from "./features/ingestion/router";
 import { syncRequest, backfillRequest } from "./features/ingestion/sync-router";
 import { setDispositionRequest, notTransferRequest, createTransactionRequest, setNoteRequest } from "./features/transactions/router";
+import { exportCsvRequest, importCsvRequest, previewCsvRequest } from "./features/csv/router";
 import { upsertSettingRequest } from "./features/settings/router";
-import { claimConnectionRequest } from "./features/onboarding/router";
+import { claimConnectionRequest, connectionProblemsRequest } from "./features/onboarding/router";
 import { anonymizeRequest } from "./features/anonymize/router";
 import { syncKbRequest } from "./features/normalization/router";
 import {
@@ -188,9 +189,11 @@ import { refuseCrossSiteWrites } from "./features/auth/cross-site";
 import { passwordEnabled, passwordLogin, passwordLoginPage } from "./features/auth/password";
 
 const ELECTRIC_URL = process.env.ELECTRIC_URL ?? "http://localhost:3000";
+// Set only where Electric asks for it (the all-in-one image). The compose stack runs Electric without one.
+const ELECTRIC_SECRET = process.env.ELECTRIC_SECRET;
 const PORT = Number(process.env.PORT ?? 4000);
-// Bind loopback by default (R0: local dev tool). In a container behind Cosmos, set HOST=0.0.0.0 so the
-// proxy on the compose network can reach it — the box itself is never directly LAN-exposed.
+// Bind loopback by default, so a dev server is not reachable from the network. In a container, set
+// HOST=0.0.0.0 so the proxy on the compose network can reach it.
 const HOST = process.env.HOST ?? "127.0.0.1";
 
 // When the API also serves the built web app (prod, behind Cosmos), browser and API share one origin and
@@ -220,7 +223,14 @@ function electricProxy(table: string) {
       if (ELECTRIC_PARAMS.has(key)) origin.searchParams.set(key, value);
     });
     origin.searchParams.set("table", table);
+    if (ELECTRIC_SECRET) origin.searchParams.set("secret", ELECTRIC_SECRET);
     const response = await fetch(origin.toString());
+    // Electric refusing this server is a setup fault. Passed on as a 401, the web app would read it as
+    // "signed out" and reload forever through /auth/login.
+    if (response.status === 401) {
+      console.error("Electric refused the server's secret: ELECTRIC_SECRET must match on both.");
+      return context.json({ error: "live data is not set up correctly" }, 502);
+    }
     const headers = new Headers(response.headers);
     headers.delete("content-encoding");
     headers.delete("content-length");
@@ -444,8 +454,30 @@ export function buildApp<ER>(
     ),
   );
 
+  // CSV import into a manual account, and the export of everything. Body: { csv, account_id?, mapping? } to
+  // preview, { csv, account: { id } | { name, type }, mapping } to import (domain/csv-import.ts).
+  app.post("/api/csv/preview", async (context) =>
+    respond(context, runResult(runtime, previewCsvRequest(await context.req.json()))),
+  );
+  app.post("/api/csv/import", async (context) =>
+    respond(context, runResult(runtime, importCsvRequest(await context.req.json(), new Date().toISOString()))),
+  );
+  app.get("/api/csv/export", async (context) => {
+    const reply = await runResult(runtime, exportCsvRequest());
+    if (reply.status !== 200) return respond(context, Promise.resolve(reply));
+    const day = new Date().toISOString().slice(0, 10);
+    return context.body(String(reply.body), 200, {
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="kumbara-transactions-${day}.csv"`,
+      "cache-control": "no-store",
+    });
+  });
+
   app.post("/api/connections/claim", async (context) =>
     respond(context, runResult(runtime, claimConnectionRequest(await context.req.json()))),
+  );
+  app.get("/api/connections/problems", (context) =>
+    respond(context, runResult(runtime, connectionProblemsRequest())),
   );
 
   app.post("/api/settings", async (context) =>
