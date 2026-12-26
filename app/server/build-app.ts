@@ -184,6 +184,7 @@ import {
   oidcEnabled,
   postLoginRedirect,
 } from "./features/auth/auth";
+import { refuseCrossSiteWrites } from "./features/auth/cross-site";
 import { passwordEnabled, passwordLogin, passwordLoginPage } from "./features/auth/password";
 
 const ELECTRIC_URL = process.env.ELECTRIC_URL ?? "http://localhost:3000";
@@ -275,8 +276,14 @@ type AppServices =
  * fixture and real runtimes do); its error channel `ER` is left open. Every handler names its business
  * effect, and `runResult` runs it against whichever runtime was passed — the fixture-vs-real difference is
  * invisible here (R9: the swap lives only in the runtime module).
+ *
+ * `devRoutes` adds the endpoints behind the dev toolbox: replaying a fixture, and overwriting the whole
+ * database with fake values. Only index.ts passes it, so a server holding real data never has them.
  */
-export function buildApp<ER>(runtime: ManagedRuntime.ManagedRuntime<AppServices, ER>): Hono {
+export function buildApp<ER>(
+  runtime: ManagedRuntime.ManagedRuntime<AppServices, ER>,
+  { devRoutes = false }: { readonly devRoutes?: boolean } = {},
+): Hono {
   const app = new Hono();
 
   // ---------- auth (OIDC BFF) ----------
@@ -319,6 +326,8 @@ export function buildApp<ER>(runtime: ManagedRuntime.ManagedRuntime<AppServices,
   // unauthenticated so the client can decide to navigate to /auth/login. Registered before the guard because
   // meHandler does its own getAuth check and must be reachable while logged out.
   app.get("/api/auth/me", meHandler);
+
+  app.use("/api/*", refuseCrossSiteWrites(corsOrigins));
 
   // ---------- the gate ----------
   // One line guards the ENTIRE /api/* surface registered AFTER it: all 20 Electric shape proxies and every
@@ -397,9 +406,14 @@ export function buildApp<ER>(runtime: ManagedRuntime.ManagedRuntime<AppServices,
     respond(context, runResult(runtime, reorderCategoriesRequest(await context.req.json()))),
   );
 
-  app.post("/api/ingest/run", async (context) =>
-    respond(context, runResult(runtime, runIngestRequest(await context.req.json()))),
-  );
+  if (devRoutes) {
+    app.post("/api/ingest/run", async (context) =>
+      respond(context, runResult(runtime, runIngestRequest(await context.req.json()))),
+    );
+    // Destructive: rewrite every real value in the DB with a synthetic one. No request body — it acts on the
+    // whole database.
+    app.post("/api/anonymize", async (context) => respond(context, runResult(runtime, anonymizeRequest())));
+  }
 
   // Pull every ENABLED connected account through the proven ingest pipeline, then run one link-detection
   // pass. `now` is injected server-side so the pull is a pure function of DB + clock. Body (optional):
@@ -467,10 +481,6 @@ export function buildApp<ER>(runtime: ManagedRuntime.ManagedRuntime<AppServices,
   app.patch("/api/transactions/:id/note", async (context) =>
     respond(context, runResult(runtime, setNoteRequest(context.req.param("id"), await context.req.json()))),
   );
-
-  // Destructive: rewrite every real value in the DB with a synthetic one (the "Anonymize" button). No
-  // request body — it acts on the whole database. The user presses this before engaging the coding agent.
-  app.post("/api/anonymize", async (context) => respond(context, runResult(runtime, anonymizeRequest())));
 
   // Load the bundled merchant KB (merchant_kb.jsonl) into the `merchant` table. Idempotent; re-run after
   // editing the KB. No request body.

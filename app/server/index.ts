@@ -9,4 +9,4 @@ import "dotenv/config";
 import { runtime } from "./runtime";
 import { buildApp, startServer } from "./build-app";
 
-startServer(buildApp(runtime));
+startServer(buildApp(runtime, { devRoutes: true }));
